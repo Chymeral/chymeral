@@ -40,9 +40,8 @@ decisions and validation evidence are summarized into
   hardware or reproducible validation matrix is available.
 - These remain independent version lines: Chymeral and both supported SDKs use
   `1.5.0` for this coordinated feature release, while CLP `v2.1` is the
-  compatible wire expansion. The coordinated Chymeral and SDK `2.0.0` release
-  belongs to M28, after the M26 presentation work and M27 platform work have
-  been independently accepted.
+  compatible wire expansion. A later coordinated major release is governed by
+  the current roadmap rather than by this historical M25 release record.
 
 ## How to maintain this record
 
@@ -1293,9 +1292,9 @@ M20 must be complete and the v2.0 protocol contract must be stable.
    prototype and trace show the required behavior. M25 releases the result as
    Chymeral and supported SDK `1.5.0` lines over CLP v2.1; CLP v2.0 clients
    remain on the reliable path unchanged. M26 is planned as the additive CLP
-   `v2.4` and coordinated `1.7.1` release, while M27 remains an independently
-   gated platform milestone. Their coordinated SDK `2.0.0` publication is
-   reserved for M28.
+   `v2.4` and coordinated `1.7.1` release. Any later coordinated major SDK
+   publication is governed by the current roadmap and must not be inferred
+   from this historical M23 planning text.
 
 ### Performance quality bar
 
@@ -1481,7 +1480,7 @@ M20 must be complete and the v2.0 protocol contract must be stable.
 - No ARM64 artifact or support claim. Native ARM validation requires actual
   hardware and is a future, separately scoped effort.
 - No SDK `2.0.0` release: that coordinated API generation is deliberately
-  deferred to M28 after the separately validated M26 and M27 work.
+  deferred to the later roadmap consolidation and is not part of M25.
 
 ### Accepted release decisions
 
@@ -1864,8 +1863,8 @@ documentation, and release-build/package checks. Before M26.1 is accepted:
 
 - No CLP revision, SDK version bump, release, migration guide, or portable
   distribution change.
-- No M27 Wayland capability work, dependency upgrade, or workaround.
-- No M28 product consolidation, toolkit, widget abstraction, or new client
+- No future Wayland capability work, dependency upgrade, or workaround.
+- No future product consolidation, toolkit, widget abstraction, or new client
   language support.
 - No Foregit changes; it is an independent application and may adopt the
   resulting source conventions later.
@@ -1933,87 +1932,90 @@ the terminal or to a CLP client.
 - The template, main manual, README, and release changelog describe the smaller
   configuration surface and the intentionally breaking section rename.
 
-## M27 — Stable Wayland Capability Upgrade
+## Future sequencing decision
 
-**Status:** Deferred pending an upstream stable `winit` API
+**Date:** 2026-10-27
 
-### Entry gate
+**Decision:** Chymeral evolves in the following order: complete the native 2D
+ceiling; mature the terminal product; integrate the future stable `winit`
+capabilities; consolidate Chymeral and its SDKs as `2.0`; then begin a separate
+native 3D program.
 
-- Begin only after a non-prerelease `winit` release provides the public,
-  maintained Wayland interfaces needed for the intended desktop-data-transfer
-  work and can be evaluated on real native-Wayland sessions.
-- Do not use a beta dependency, private API, forced Xwayland workaround, or
-  local `winit` fork merely to advance this milestone.
+**Rationale:** Vector geometry and composition increase the expressiveness of
+the existing retained scene graph without changing how a conventional terminal
+or a CLP client starts, owns `stdin`/`stdout`/`stderr`, or elects to use the
+runtime. Terminal sessions and tabs should stabilize focus and session behavior
+before a new interactive visual surface is introduced. The upstream-dependent
+windowing migration remains isolated from both efforts. Native 3D is valuable,
+but it must not delay a complete, stable 2D terminal/runtime release.
 
-### Intended scope after the gate is met
+**Boundary:** Chymeral remains a terminal with an opt-in local graphical
+runtime, not a widget toolkit or game engine. The host owns rendering,
+composition, resources, focus, and raw input. Applications and optional client
+libraries own controls, layout, application behavior, physics, and domain
+logic.
 
-- Upgrade the windowing stack deliberately and revalidate every existing
-  Linux, Windows, X11/Xwayland, and native-Wayland behavior.
-- Evaluate native-Wayland incoming external file drops, outgoing external DnD,
-  and dynamic application-icon support against the actual stable upstream API.
-  Only capabilities proven available and portable enough for a clear contract
-  become CLP features.
-- Freeze any resulting protocol/SDK changes with new fixtures, limits,
-  ownership rules, fallback feedback, and real-desktop validation.
-- Deliver accepted platform behavior as an independently validated capability
-  baseline for the later M28 coordinated release; M27 itself does not publish
-  Chymeral or the SDKs as `2.0.0`.
+## M27 — Native 2D Vector Geometry
 
-### Release boundary
-
-- M27 follows M26 and does not implicitly revise the accepted M26 `1.7.1` /
-  CLP `v2.4` contract. Any later protocol or SDK version is decided only after
-  the stable upstream API and real-desktop behavior are known.
-
-### Non-commitments
-
-- M27 does not promise that every compositor will display a dynamic icon or
-  accept every desktop DnD form; those outcomes depend on the verified stable
-  API and compositor behavior.
-- Its protocol revision, exact SDK surface, release date, and ARM support are
-  intentionally undecided until the entry gate and implementation evidence
-  exist. Its accepted outcome informs M28 but does not by itself force a
-  product-major version bump.
-
-## M28 — Chymeral 2.0 and SDK 2.0 Consolidation
-
-**Status:** Planned; begins only after M26 and M27 are accepted
+**Status:** Planned; begins from the released M26 baseline
 
 ### Scope
 
-- Consolidate the accepted platform and first-presentation work into the mature
-  retained-2D runtime baseline for Chymeral `2.0`.
-- Publish coordinated `2.0.0` releases of the supported Rust and Node SDKs,
-  with fixtures, documentation, examples, migration notes, and capability
-  feedback aligned to the accepted host contract.
-- Define a long-lived compatibility policy for the stable 2D runtime,
-  including how later optional capabilities can evolve without turning the
-  host into a widget toolkit or breaking existing CLP applications.
-- Revalidate the complete Linux and Windows matrix, including supported
-  Wayland, X11/Xwayland, and fallback behavior, before any public major
-  release claim.
+- Add retained arbitrary path geometry alongside the existing rectangle, image,
+  animated image, and text primitives.
+- Support fill, stroke, curves, deterministic bounds, and precise interaction
+  semantics appropriate to visible path geometry.
+- Establish bounded geometry/resource limits, ownership, cleanup, protocol
+  fixtures, and Linux/Windows rendering and input coverage.
 
-### Product boundary
+### Explicit non-goals
 
-M28 establishes the definitive Chymeral 2D form: a conventional terminal with
-a reusable local graphical runtime, retained scene graph, resources, input,
-metadata, and explicit performance behavior. It does not claim that graphical
-work ends forever. Future technologies such as specialized visualization,
-shader, or three-dimensional capabilities must arrive as separately negotiated
-and versioned extensions rather than a rewrite of this baseline.
+- No buttons, panels, layout system, themes, forms, canvas-immediate-mode API,
+  or other widget-toolkit abstractions.
+- No automatic animation, application behavior, physics, or mandatory SDK
+  dependency.
+
+### Decisions deferred to implementation
+
+- The exact structured path vocabulary, fill rules, stroke joins/caps, and
+  tessellation limits.
+- The public capability/version increment after host and SDK evidence exists.
 
 ### Acceptance criteria
 
-- Chymeral, the Rust SDK, and the Node SDK agree on the final version matrix,
-  supported CLP revisions, capability fallback, error vocabulary, limits, and
-  migration path from the `1.x` release lines.
-- The public contract is complete enough for third-party client libraries and
-  optional toolkits to build sophisticated compositions above SDK structures
-  without requiring host plugins or new core widget abstractions.
-- Release-quality conformance, security, regression, performance, packaging,
-  documentation, and real-desktop validation pass on the declared platforms.
-- The release notes distinguish the stable 2D baseline from later optional
-  graphical technologies and from terminal-experience work.
+- Existing CLP clients remain valid without requesting vector capabilities.
+- Paths compose predictably with hierarchy, clipping, layers, alpha input,
+  overlap, focus, and `input_passthrough`.
+- Validated fixtures and real Linux/Windows tests cover rendering, hit testing,
+  limits, cleanup, and error isolation.
+
+## M28 — Advanced 2D Composition
+
+**Status:** Planned after M27
+
+### Scope
+
+- Add gradients, masks, composition groups, advanced clipping, and bounded
+  internal render targets to the retained 2D scene graph.
+- Make those facilities available to ordinary scene nodes, including future
+  visual surfaces, without imposing a component or layout model.
+- Preserve explicit updates, session ownership, bounded GPU memory, and the
+  existing presentation/coalescing guarantees.
+
+### Explicit non-goals
+
+- No CSS-like styling language, widget set, automatic layout, filters without
+  a defined resource budget, or implicit animation system.
+- No native 3D scene or foreign-runtime surface in this phase.
+
+### Acceptance criteria
+
+- Nested composition, masks, clipping, cleanup, resource limits, and fallback
+  errors are deterministic on Linux and Windows.
+- Unaffected terminal and scene content is retained rather than reconstructed
+  for every composition update.
+- The resulting primitives remain orthogonal graphical capabilities that client
+  libraries may combine freely.
 
 ## M29 — Terminal Sessions and Tabs
 
@@ -2062,3 +2064,133 @@ and versioned extensions rather than a rewrite of this baseline.
   and resources; existing single-window close semantics remain predictable.
 - Linux and Windows manual tests cover ordinary shells, a full-window CLP
   application, tab switching, background process behavior, and teardown.
+
+## M30 — Stable Wayland Capability Upgrade
+
+**Status:** Deferred pending an upstream stable `winit` API; release gate
+before M31
+
+### Entry gate
+
+- Begin only after a non-prerelease `winit` release provides the public,
+  maintained Wayland interfaces needed for the intended desktop-data-transfer
+  work and can be evaluated on real native-Wayland sessions.
+- Do not use a beta dependency, private API, forced Xwayland workaround, or
+  local `winit` fork merely to advance this milestone.
+
+### Intended scope after the gate is met
+
+- Upgrade the windowing stack deliberately and revalidate existing Linux,
+  Windows, X11/Xwayland, and native-Wayland behavior.
+- Evaluate native-Wayland incoming external file drops, outgoing external DnD,
+  and dynamic application-icon support against the actual stable upstream API.
+  Only capabilities proven available and portable enough for a clear contract
+  become CLP features.
+- Freeze any resulting protocol/SDK changes with fixtures, limits, ownership
+  rules, fallback feedback, and real-desktop validation.
+
+### Non-commitments
+
+- M30 does not promise that every compositor will display a dynamic icon or
+  accept every desktop DnD form; those outcomes depend on verified stable API
+  and compositor behavior.
+- Its exact protocol revision, SDK surface, release date, and ARM support stay
+  undecided until the entry gate and implementation evidence exist.
+
+## M31 — Chymeral 2.0 and SDK 2.0 Consolidation
+
+**Status:** Planned after M27–M30 are accepted
+
+### Scope
+
+- Consolidate the accepted vector, composition, terminal, and platform work
+  into the mature retained-2D runtime baseline for Chymeral `2.0`.
+- Publish coordinated `2.0.0` releases of the supported Rust and Node SDKs,
+  with fixtures, documentation, examples, migration notes, and capability
+  feedback aligned to the accepted host contract.
+- Define a long-lived compatibility policy for optional later capabilities
+  without turning the host into a widget toolkit or breaking existing CLP
+  applications.
+- Revalidate the full Linux and Windows matrix, including supported Wayland,
+  X11/Xwayland, and fallback behavior, before any public major-release claim.
+
+### Product boundary
+
+M31 establishes a complete Chymeral 2D form: a conventional terminal with a
+reusable local graphical runtime, retained scene graph, vector and composition
+primitives, resources, input, metadata, explicit presentation behavior, and
+multi-session terminal use. It does not make 3D a requirement for Chymeral
+`2.0`.
+
+### Acceptance criteria
+
+- Chymeral, the Rust SDK, and the Node SDK agree on their version matrix,
+  supported CLP revisions, capability fallback, error vocabulary, limits, and
+  migration path from the `1.x` lines.
+- The public contract is sufficient for third-party client libraries and
+  optional toolkits to build sophisticated compositions above SDK structures
+  without host plugins or new core widget abstractions.
+- Release-quality conformance, security, regression, performance, packaging,
+  documentation, and real-desktop validation pass on the declared platforms.
+
+## M32 — Native 3D Architecture Research
+
+**Status:** Deferred until after M31; no public protocol commitment
+
+### Scope
+
+- Prove an internal retained 3D scene, camera, depth, mesh, texture, and
+  offscreen-render-target model on Chymeral's existing graphics device.
+- Demonstrate composition of an internal 3D output with the established 2D
+  scene graph without changing terminal or CLP-client process semantics.
+- Use the result to determine whether a public 3D contract is justified.
+
+### Boundary
+
+- This is not an external-runtime viewport bridge, game engine, widget system,
+  physics system, or public 3D API.
+- A failed or unsuitable experiment must not weaken the M31 2D contract.
+
+## M33 — Native 3D Core
+
+**Status:** Deferred pending accepted M32 evidence
+
+### Intended scope
+
+- Add a session-owned, retained, otherwise invisible 3D scene and ordinary
+  `viewport_3d` nodes that expose it within the 2D scene graph.
+- Add meshes, transforms, cameras, textures, basic unlit materials, depth, and
+  viewport-local raw input delivery.
+- Keep raycasts, physics, animation, gameplay, application behavior, and
+  domain meaning in the client program.
+
+## M34 — Static Materials and On-Demand Lighting
+
+**Status:** Deferred pending accepted M33 evidence
+
+### Intended scope
+
+- Add integrated materials, transparency, culling, and static directional,
+  point, and spot lighting.
+- Changes to lighting-relevant state mark a world as `lighting_dirty`; the
+  client explicitly requests an update rather than the host running an
+  automatic lighting loop.
+- Preserve the last valid lighting result until a replacement is ready and
+  coalesce superseded update requests.
+
+## M35 — Controlled Shader Materials
+
+**Status:** Deferred pending accepted M34 evidence
+
+### Intended scope
+
+- Evaluate validated, cached WGSL modules through a bounded material interface
+  proven by the integrated-material phases.
+- Keep shader execution optional and explicit; no arbitrary host pipeline
+  access, implicit time source, or automatic application render loop.
+
+### Deferred possibilities
+
+- A viewport for frames supplied by a foreign graphics runtime remains a later
+  interoperability investigation, not a committed prerequisite or substitute
+  for native 3D.
