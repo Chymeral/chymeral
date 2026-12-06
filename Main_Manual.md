@@ -1,7 +1,7 @@
 # Chymeral Main Manual
 
-This manual describes the released Chymeral `1.7.1` and its complete CLP v2.4
-contract. The host accepts compatible earlier clients while granting only the
+This manual describes CLP v2.5 on `current-dev`. Chymeral `1.7.1` implements
+the preceding CLP v2.4 contract. The host accepts compatible earlier clients while granting only the
 capabilities each session negotiates. It is written for terminal users,
 application authors, and SDK implementers.
 For the design and milestone history, see the [Technical Journal](Technical_Journal.md).
@@ -191,8 +191,8 @@ modifier.
 
 **CLP** means *Chymeral Link Protocol*. It is a versioned, language-neutral
 contract between a Chymeral window and an application process. The
-current contract is **CLP v2.4**, including frame-paced presentation,
-application-window metadata, and atomic scene batches. It accepts compatible
+current development contract is **CLP v2.5**, including frame-paced presentation,
+application-window metadata, atomic scene batches and retained vector paths. It accepts compatible
 earlier clients without granting capabilities they did not negotiate, and it
 does not provide legacy command aliases.
 
@@ -252,6 +252,14 @@ intersection with its supported set:
 | `presentation` | Bounded, coalesced geometry packets committed at a renderer frame; also requires `scene`. |
 | `window_metadata` | Session-owned native title and bounded static RGBA8 icon claim. |
 | `scene_batch` | Reliable, bounded atomic scene construction or structural revision; also requires `scene`. |
+| `vector_path` | CLP v2.5 retained path creation and editing, together with `scene`. |
+
+The host replies to a v2.4 hello with v2.4 and its negotiated capabilities.
+It withholds `vector_path` for every minor below 5, even if requested by name.
+In both SDKs a rejected v2.5 hello can be retried at v2.4 with the path
+capability removed. Scene batches, presentation and window metadata remain
+available when granted. A further compatibility rejection permits the older
+v2.0 profile. Authentication, transport and running-session errors propagate.
 
 After the lifecycle handshake, a client may replace its subscription set:
 
@@ -302,7 +310,7 @@ external_drop_enabled
 input_passthrough
 ```
 
-Nodes use one of four kinds: `empty`, `rectangle`, `image`, or `text`.
+The node kinds are `empty`, `rectangle`, `image`, `text` and `path`.
 `rectangle` carries an RGBA8 color. `image` references one unified static RGBA8
 or GIF image handle and has independent opacity. Text is a separate intrinsic
 family because the host computes its width and height. The public scene
@@ -449,9 +457,10 @@ message rather than a `command` envelope:
 }
 ```
 
-Only `x`, `y`, `width`, and `height` are eligible. An intrinsic text node may
-change only `x` and `y`, because Chymeral continues to calculate its rectangle
-from its text and style. A packet has one through 256 distinct owned node
+Presentation updates accept `x`, `y`, `width`, and `height`. For text and path
+nodes they accept only `x` and `y`. The host derives text dimensions from its
+content and style, and path dimensions from its fill and stroke geometry.
+A packet has one through 256 distinct owned node
 handles; its identifier is non-empty UTF-8 of at most 128 bytes; and its JSON
 payload is at most 64 KiB. Every handle, ownership check, node kind, and
 geometry value is validated before any change applies, so a rejected packet
@@ -601,6 +610,48 @@ of decoded RGBA8 data, and every frame must meet the active GPU dimension and
 64 MiB image limits. GIF is the only animated-source format. APNG, animated
 WebP, video, and property interpolation are not part of this contract.
 
+### 6.6 Retained vector paths (CLP v2.5)
+
+Request `scene` and `vector_path` in the hello. A `create_node` command carries
+a `path` node with intrinsic dimensions. Position it with local `x` and `y`.
+For example, this node draws a cubic stroke in an overlay or under its parent.
+
+```json
+{
+  "kind": "path",
+  "properties": { "x": 20, "y": 40 },
+  "segments": [
+    { "op": "move", "to": [0, 0] },
+    { "op": "cubic", "c1": [16, -12], "c2": [36, 18], "to": [52, 0] }
+  ],
+  "paint": { "kind": "stroke", "color": [85, 160, 255, 255], "width": 4,
+             "style": { "start_cap": "round", "end_cap": "square", "join": "miter", "miter_limit": 4 } }
+}
+```
+
+`move` starts a subpath, `line` takes a `to` point, `cubic` takes two control
+points and an endpoint, and `close` closes the current subpath. Line, cubic
+and close require an open subpath. Each node has one paint, either an even-odd
+RGBA8 `fill` (compound subpaths can form holes) or an RGBA8 `stroke`. Open
+strokes default to butt caps, miter joins and a miter limit of 4. The caps are
+`butt`, `round`, `square`; joins are `miter`, `round`, `bevel`. A miter
+exceeding the limit in units of stroke width becomes a bevel.
+
+A `set_node` patch such as `{"visual":{"kind":"path","paint":{"kind":"fill","color":[223,80,108,255]}}}`
+replaces the complete paint of an existing path. Supply `segments`, `paint`,
+or both. Omission preserves the other field. Handles and the local origin
+survive edits. Width and height follow the tessellated geometry. The same
+path operations can participate in an atomic `scene_batch` when granted.
+Normal ownership, layer, clip and input rules apply. Hit testing uses the
+painted geometry; precise overlap requires positive shared area, including
+qualifying texels for an alpha-contact image.
+
+The host accepts 1–32 segments per path. Coordinates are finite and lie in
+[-2048, 2048] on each axis. Stroke width is finite in (0, 128], and the miter
+limit is finite and at least 1. Tessellation uses a tolerance of 0.25 logical
+pixels. The resulting mesh must be nonempty and fit within 16,384 triangle
+indices per path and 131,072 expanded vertices per session.
+
 ## 7. Input, interaction, and overlap
 
 Input is delivered as canonical events rather than exposing `winit` or `wgpu`
@@ -624,10 +675,11 @@ Drag starts after a primary-button movement of at least four logical pixels.
 The application owns the response: it may move the dragged node, reject a drop,
 or ignore the event.
 
-Overlap is intentionally geometric rather than physical. Nodes with
-`overlap_enabled = true` use their world-space rectangles by default; an image
-that explicitly selects alpha contact contributes only its source-alpha
-silhouette. Pointer location, visibility, clipping, and `z_index` do not alter
+Nodes with `overlap_enabled = true` participate in geometric contact tests.
+Rectangles use their world-space bounds. A path uses its tessellated fill and
+stroke, preserving holes and open curves. An image uses its bounds by default
+or its source-alpha silhouette when configured for alpha contact.
+Pointer location, visibility, clipping, and `z_index` do not alter
 overlap participation, so invisible nodes can serve as colliders. Touching
 only an edge is not an overlap. There is no cross-session collision state.
 
@@ -635,8 +687,7 @@ only an edge is not an overlap. There is no cross-session collision state.
 call `is_overlapping` for the direct boolean state or `get_overlaps` for its
 current same-session contacts in deterministic order. The queried node itself
 does not need to have overlap enabled. This supports keyboard-driven games and
-layout rules without imposing physics. Alpha image silhouettes are supported;
-collision response, arbitrary vector shapes, native gamepads, and multitouch
+layout rules without imposing physics. Collision response, native gamepads, and multitouch
 remain outside the current contract. Incoming external file drop uses the
 `external_drop` capability; outgoing desktop drag-and-drop is not implemented.
 
@@ -681,11 +732,11 @@ languages.
 
 ### Shared conformance corpus
 
-The versioned [CLP v2.4 fixture corpus](protocol/fixtures/v2.4/README.md) is
-the canonical, language-neutral conformance reference for the current contract.
-It covers framing, lifecycle, capability negotiation, scene commands, resource
+The [v2.5 path transcripts](protocol/fixtures/v2.5/README.md) extend the
+frozen [CLP v2.4 corpus](protocol/fixtures/v2.4/README.md) and its predecessors.
+Together these fixtures cover framing, lifecycle, capability negotiation, scene commands, resource
 transfer, notifications, closure, frame presentation, application metadata,
-and atomic `scene_batch` construction. Both official SDKs vendor a byte-checked
+atomic `scene_batch` construction, and retained vector paths. Both official SDKs vendor a byte-checked
 snapshot with `SHA256SUMS` and replay it through their public APIs and own fake
 hosts in their Linux/Windows CI matrices. The corpus complements focused tests
 and a live endpoint conformance run; it does not make an SDK a host dependency.

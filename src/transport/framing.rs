@@ -19,19 +19,11 @@ const WRITE_RETRY_INTERVAL: Duration = Duration::from_millis(1);
 pub(super) const WRITE_STALL_TIMEOUT: Duration = Duration::from_secs(1);
 
 pub(super) fn read_would_block(error: &io::Error) -> bool {
-    if error.kind() == io::ErrorKind::WouldBlock {
+    #[cfg(target_os = "windows")]
+    if error.raw_os_error() == Some(232) {
         return true;
     }
-
-    #[cfg(target_os = "windows")]
-    {
-        error.raw_os_error() == Some(232)
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    {
-        false
-    }
+    error.kind() == io::ErrorKind::WouldBlock
 }
 
 pub(super) fn write_frame<T: Serialize>(stream: &mut impl Write, message: &T) -> Result<()> {

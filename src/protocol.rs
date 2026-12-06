@@ -4,7 +4,7 @@ use std::{
     fmt::{Display, Formatter},
 };
 
-pub const CLP_PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion::new(2, 4);
+pub const CLP_PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion::new(2, 5);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ProtocolVersion {
@@ -44,6 +44,7 @@ pub enum Capability {
     Presentation,
     WindowMetadata,
     SceneBatch,
+    VectorPath,
 }
 
 impl Capability {
@@ -59,6 +60,7 @@ impl Capability {
             Self::Presentation => 1 << 7,
             Self::WindowMetadata => 1 << 8,
             Self::SceneBatch => 1 << 9,
+            Self::VectorPath => 1 << 10,
         }
     }
 }
@@ -78,7 +80,8 @@ impl CapabilitySet {
             | Capability::Text.bit()
             | Capability::Presentation.bit()
             | Capability::WindowMetadata.bit()
-            | Capability::SceneBatch.bit(),
+            | Capability::SceneBatch.bit()
+            | Capability::VectorPath.bit(),
     );
 
     pub const fn from_capabilities(capabilities: &[Capability]) -> Self {
@@ -450,6 +453,9 @@ impl SessionManager {
             // cannot represent.
             requested_capabilities = requested_capabilities.without(Capability::SceneBatch);
         }
+        if hello.protocol_version.minor() < 5 {
+            requested_capabilities = requested_capabilities.without(Capability::VectorPath);
+        }
         let capabilities = requested_capabilities.intersection(self.available_capabilities);
         self.sessions.insert(
             session_id,
@@ -702,6 +708,44 @@ mod tests {
             ProtocolError::UnsupportedVersion { received: version }
         );
         assert_eq!(manager.session_count(), 0);
+    }
+
+    #[test]
+    fn vector_paths_require_a_v2_5_hello_and_an_explicit_request() {
+        let mut manager = SessionManager::new(CapabilitySet::ALL);
+        for (minor, requested, batch, paths) in [
+            (3, CapabilitySet::ALL, false, false),
+            (4, CapabilitySet::ALL, true, false),
+            (
+                5,
+                CapabilitySet::ALL.without(Capability::VectorPath),
+                true,
+                false,
+            ),
+            (5, CapabilitySet::ALL, true, true),
+        ] {
+            let (_, HostMessage::Init(init)) = manager
+                .accept(
+                    ClientHello {
+                        protocol_version: ProtocolVersion::new(2, minor),
+                        requested_capabilities: requested,
+                    },
+                    ProgramInitContext::default(),
+                )
+                .unwrap()
+            else {
+                panic!("expected init")
+            };
+            assert_eq!(init.protocol_version, ProtocolVersion::new(2, minor));
+            assert_eq!(
+                init.granted_capabilities.contains(Capability::VectorPath),
+                paths
+            );
+            assert_eq!(
+                init.granted_capabilities.contains(Capability::SceneBatch),
+                batch
+            );
+        }
     }
 
     #[test]

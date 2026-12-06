@@ -25,7 +25,7 @@ use chymeral::runtime::{
 };
 use chymeral::{
     external_drop::{ExternalFile, TerminalQuoting, format_terminal_paths},
-    program_scene::{ImageHandle, ProgramSceneError, ProgramSceneResources, WindowIcon},
+    program_scene::{ImageHandle, ProgramSceneResources, WindowIcon},
     protocol::{Capability, CapabilitySet, ProgramInitContext, SessionId, WindowMetadataSupport},
     resources::TextureStore,
     scene::{NodeContent, NodeId, Point, Rect, Scene, SceneLayer},
@@ -39,7 +39,7 @@ use glyphon::{
 use portable_pty::PtySize;
 use wgpu::{
     CommandEncoderDescriptor, CompositeAlphaMode, DeviceDescriptor, Instance, InstanceDescriptor,
-    LoadOp, MultisampleState, Operations, PresentMode, RenderPassColorAttachment,
+    Limits, LoadOp, MultisampleState, Operations, PresentMode, RenderPassColorAttachment,
     RenderPassDescriptor, RequestAdapterOptions, SurfaceCapabilities, SurfaceColorSpace,
     SurfaceConfiguration, TextureFormat, TextureUsages, TextureViewDescriptor,
 };
@@ -215,7 +215,41 @@ impl PresentationTrace {
     }
 }
 
+// Only emit a frame marker when a reliable scene mutation has reached present().
+// Both markers use the same monotonic clock, independent of client scheduling.
+struct SceneTiming {
+    origin: Instant,
+    mutations: u64,
+    last_presented: u64,
+    primary_press_us: Option<u128>,
+}
+
+impl SceneTiming {
+    fn presented(&mut self, now: Instant) {
+        if self.mutations != self.last_presented {
+            self.last_presented = self.mutations;
+            eprintln!(
+                "scene_frame mutations={} elapsed_us={}",
+                self.mutations,
+                now.duration_since(self.origin).as_micros()
+            );
+        }
+    }
+}
+
+fn graphics_limits(adapter: Limits) -> Limits {
+    // Text, images and tessellated paths use vertex/fragment pipelines.
+    // Keep the existing image-size ceiling on adapters that support it.
+    Limits {
+        max_texture_dimension_2d: adapter
+            .max_texture_dimension_2d
+            .min(Limits::default().max_texture_dimension_2d),
+        ..Limits::downlevel_webgl2_defaults().using_alignment(adapter)
+    }
+}
+
 struct WindowStateOptions {
+    timing_origin: Option<Instant>,
     appearance: Appearance,
     diagnostics_shortcuts: DiagnosticsShortcuts,
     available_capabilities: CapabilitySet,
@@ -224,6 +258,7 @@ struct WindowStateOptions {
 }
 
 struct WindowState {
+    scene_timing: Option<SceneTiming>,
     instance: wgpu::Instance,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -280,6 +315,7 @@ impl WindowState {
         options: WindowStateOptions,
     ) -> Result<Self> {
         let WindowStateOptions {
+            timing_origin,
             appearance,
             diagnostics_shortcuts,
             available_capabilities,
@@ -319,17 +355,34 @@ impl WindowState {
         let instance = Instance::new(InstanceDescriptor::new_with_display_handle(Box::new(
             event_loop.owned_display_handle(),
         )));
-        let adapter = instance
-            .request_adapter(&RequestAdapterOptions::default())
-            .await
-            .context("could not find a compatible GPU adapter")?;
-        let (device, queue) = adapter
-            .request_device(&DeviceDescriptor::default())
-            .await
-            .context("could not create a GPU device")?;
         let surface = instance
             .create_surface(window.clone())
             .context("could not create a rendering surface")?;
+        let adapter = instance
+            .request_adapter(&RequestAdapterOptions {
+                compatible_surface: Some(&surface),
+                ..Default::default()
+            })
+            .await
+            .context("could not find a compatible GPU adapter")?;
+        let info = adapter.get_info();
+        let limits = adapter.limits();
+        eprintln!(
+            "Chymeral: adapter={:?} type={:?} backend={:?} driver={:?} driver_info={:?} max_compute_workgroups_per_dimension={}",
+            info.name,
+            info.device_type,
+            info.backend,
+            info.driver,
+            info.driver_info,
+            limits.max_compute_workgroups_per_dimension
+        );
+        let (device, queue) = adapter
+            .request_device(&DeviceDescriptor {
+                required_limits: graphics_limits(limits),
+                ..Default::default()
+            })
+            .await
+            .context("could not create a GPU device")?;
         let surface_capabilities = surface.get_capabilities(&adapter);
         let surface_format = select_surface_format(&surface_capabilities)?;
         let alpha_mode = if appearance.background.requires_window_transparency() {
@@ -394,6 +447,12 @@ impl WindowState {
         )?;
 
         let mut state = Self {
+            scene_timing: timing_origin.map(|origin| SceneTiming {
+                origin,
+                mutations: 0,
+                last_presented: 0,
+                primary_press_us: None,
+            }),
             instance,
             device,
             queue,
@@ -717,6 +776,9 @@ impl WindowState {
                         ) {
                         Ok(result) => {
                             if mutates_scene {
+                                if let Some(timing) = &mut self.scene_timing {
+                                    timing.mutations += 1;
+                                }
                                 if let Some(superseded) =
                                     self.clp_server.discard_pending_presentation(session_id)
                                 {
@@ -737,7 +799,7 @@ impl WindowState {
                             HostCommandResponse::Success(result)
                         }
                         Err(error) => HostCommandResponse::Error {
-                            code: program_scene_error_code(&error),
+                            code: error.clp_code(),
                             message: error.to_string(),
                         },
                     };
@@ -812,7 +874,7 @@ impl WindowState {
                     scene_changed = true;
                 }
                 Err(error) => {
-                    let code = program_scene_error_code(&error);
+                    let code = error.clp_code();
                     self.presentation_trace
                         .record_rejected(&submission, now, code);
                     self.clp_server.report_presentation_rejected(
@@ -1100,6 +1162,16 @@ impl WindowState {
         match self.interaction.route_pointer(&self.scene, event) {
             Ok(events) => {
                 for event in events {
+                    if let chymeral::runtime::SceneEvent::PointerPress {
+                        target,
+                        button: PointerButton::Primary,
+                        ..
+                    } = &event
+                        && let Some(timing) = &mut self.scene_timing
+                        && let Some(us) = timing.primary_press_us.take()
+                    {
+                        eprintln!("scene_primary_press elapsed_us={us} target={target:?}");
+                    }
                     self.enqueue_event(EngineEvent::Scene(event));
                 }
             }
@@ -1478,7 +1550,10 @@ impl WindowState {
             };
             match content {
                 NodeContent::Empty => {}
-                NodeContent::Image(_) | NodeContent::AnimatedImage(_) | NodeContent::Solid(_) => {
+                NodeContent::Path(_)
+                | NodeContent::Image(_)
+                | NodeContent::AnimatedImage(_)
+                | NodeContent::Solid(_) => {
                     let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                         label: Some("chymeral scene image pass"),
                         color_attachments: &[Some(RenderPassColorAttachment {
@@ -1716,6 +1791,9 @@ impl WindowState {
         }
         self.queue.present(frame);
         let presented_at = Instant::now();
+        if let Some(timing) = &mut self.scene_timing {
+            timing.presented(presented_at);
+        }
         for confirmation in std::mem::take(&mut self.pending_presentation_confirmations) {
             self.presentation_trace
                 .record_presented(&confirmation, presented_at);
@@ -1730,6 +1808,7 @@ impl WindowState {
 }
 
 struct ChymeralApp {
+    timing_origin: Option<Instant>,
     state: Option<WindowState>,
     modifiers: ModifiersState,
     event_proxy: EventLoopProxy<UserEvent>,
@@ -1741,6 +1820,7 @@ struct ChymeralApp {
 
 impl ChymeralApp {
     fn new(
+        timing_origin: Option<Instant>,
         event_proxy: EventLoopProxy<UserEvent>,
         appearance: Appearance,
         diagnostics_shortcuts: DiagnosticsShortcuts,
@@ -1748,6 +1828,7 @@ impl ChymeralApp {
         window_icon_supported: bool,
     ) -> Self {
         Self {
+            timing_origin,
             state: None,
             modifiers: ModifiersState::default(),
             event_proxy,
@@ -1799,6 +1880,7 @@ impl ApplicationHandler<UserEvent> for ChymeralApp {
             event_loop,
             event_proxy,
             WindowStateOptions {
+                timing_origin: self.timing_origin,
                 appearance: self.appearance.clone(),
                 diagnostics_shortcuts: self.diagnostics_shortcuts.clone(),
                 available_capabilities: self.available_capabilities,
@@ -1891,6 +1973,14 @@ impl ApplicationHandler<UserEvent> for ChymeralApp {
             WindowEvent::MouseInput { state, button, .. } => {
                 let modifiers = engine_modifiers(self.modifiers);
                 self.with_state(|window| {
+                    if let Some(timing) = &mut window.scene_timing
+                        && state == ElementState::Pressed
+                        && button == MouseButton::Left
+                    {
+                        let us = timing.origin.elapsed().as_micros();
+                        timing.primary_press_us = Some(us);
+                        eprintln!("primary_press elapsed_us={us}");
+                    }
                     let event = match state {
                         ElementState::Pressed => PointerEvent::Press {
                             button: engine_pointer_button(button),
@@ -2012,52 +2102,6 @@ fn grid_size(size: PhysicalSize<u32>, font: &FontAppearance, scale_factor: f64) 
         u16::try_from(columns).unwrap_or(u16::MAX),
         u16::try_from(rows).unwrap_or(u16::MAX),
     )
-}
-
-fn program_scene_error_code(error: &ProgramSceneError) -> &'static str {
-    match error {
-        ProgramSceneError::SceneBatchOperation { source, .. } => program_scene_error_code(source),
-        ProgramSceneError::SceneBatchEmpty
-        | ProgramSceneError::SceneBatchAliasInvalid(_)
-        | ProgramSceneError::SceneBatchAliasDuplicate(_)
-        | ProgramSceneError::SceneBatchAliasUnknown(_)
-        | ProgramSceneError::SceneBatchAliasRemoved(_) => "invalid_scene_batch",
-        ProgramSceneError::InvalidNodeHandle(_)
-        | ProgramSceneError::InvalidImageHandle(_)
-        | ProgramSceneError::InvalidTextureHandle(_)
-        | ProgramSceneError::InvalidAnimatedImageHandle(_) => "invalid_handle",
-        ProgramSceneError::HandleNotOwned => "not_owner",
-        ProgramSceneError::ImageInUse(_)
-        | ProgramSceneError::TextureInUse(_)
-        | ProgramSceneError::AnimatedImageInUse(_) => "image_in_use",
-        ProgramSceneError::WindowIconMustBeStaticRgba8(_)
-        | ProgramSceneError::WindowMetadata(_) => "invalid_argument",
-        ProgramSceneError::TextureLimitExceeded { .. }
-        | ProgramSceneError::SessionTextureLimitExceeded { .. }
-        | ProgramSceneError::TextureDimensionLimitExceeded { .. }
-        | ProgramSceneError::WindowIconDimensionLimitExceeded { .. }
-        | ProgramSceneError::WindowIconByteLimitExceeded { .. }
-        | ProgramSceneError::OverlapNodeLimitExceeded { .. }
-        | ProgramSceneError::TextLimitExceeded { .. }
-        | ProgramSceneError::SessionTextLimitExceeded { .. }
-        | ProgramSceneError::SessionTextNodeLimitExceeded { .. }
-        | ProgramSceneError::PresentationUpdateLimitExceeded { .. }
-        | ProgramSceneError::SceneBatchOperationLimitExceeded { .. } => "resource_limit",
-        ProgramSceneError::Geometry(_)
-        | ProgramSceneError::Image(_)
-        | ProgramSceneError::Texture(_)
-        | ProgramSceneError::AnimatedImage(_)
-        | ProgramSceneError::Text(_) => "invalid_argument",
-        ProgramSceneError::TextNodeRequired(_)
-        | ProgramSceneError::IntrinsicTextBounds(_)
-        | ProgramSceneError::TextContentRequiresTextCommands(_)
-        | ProgramSceneError::NodeKindMismatch(_)
-        | ProgramSceneError::InvalidNodeChange(_)
-        | ProgramSceneError::DuplicatePresentationNode(_)
-        | ProgramSceneError::InvalidPresentationUpdate(_) => "invalid_node_change",
-        ProgramSceneError::Scene(_) => "invalid_node_change",
-        ProgramSceneError::HandleExhausted => "host_capacity",
-    }
 }
 
 fn physical_font_metrics(font: &FontAppearance, scale_factor: f64) -> Metrics {
@@ -2466,6 +2510,7 @@ fn load_font_file_family(
 }
 
 fn main() -> Result<()> {
+    let timing_origin = std::env::var_os("CHYMERAL_SCENE_TIMING").map(|_| Instant::now());
     let loaded_config = config::load()?;
     if let Some(path) = &loaded_config.path {
         eprintln!("Chymeral: loaded configuration from {}", path.display());
@@ -2476,6 +2521,7 @@ fn main() -> Result<()> {
     let window_icon_supported = platform_supports_window_icon(&event_loop);
     report_platform_window_icon_support(window_icon_supported);
     let mut app = ChymeralApp::new(
+        timing_origin,
         event_loop.create_proxy(),
         loaded_config.appearance,
         loaded_config.diagnostics,
@@ -2654,6 +2700,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use wgpu::{PresentMode, SurfaceCapabilities, TextureFormat};
+
     use winit::{
         dpi::{PhysicalPosition, PhysicalSize},
         event::{MouseButton, MouseScrollDelta},
@@ -2676,6 +2723,21 @@ mod tests {
             Runtime, ScrollUnit, Vec2,
         },
     };
+
+    #[test]
+    fn graphics_limits_fit_adapters_without_compute_and_preserve_image_sizes() {
+        let mut adapter = wgpu::Limits::downlevel_webgl2_defaults();
+        for dimension in [2048, 4096, 16384] {
+            adapter.max_texture_dimension_2d = dimension;
+            let requested = super::graphics_limits(adapter.clone());
+            assert!(requested.check_limits(&adapter));
+            assert_eq!(requested.max_compute_workgroups_per_dimension, 0);
+            assert_eq!(
+                requested.max_texture_dimension_2d,
+                dimension.min(wgpu::Limits::default().max_texture_dimension_2d)
+            );
+        }
+    }
 
     #[test]
     fn loads_the_bundled_window_icon() {

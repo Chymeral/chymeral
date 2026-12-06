@@ -1957,7 +1957,142 @@ logic.
 
 ## M27 — Native 2D Vector Geometry
 
-**Status:** Planned; begins from the released M26 baseline
+**Status:** Complete on `current-dev` (2026-12-06).
+
+The host and the Rust and Node SDKs implement the CLP v2.5 `vector_path`
+contract. Both SDKs passed the visual, overlap and stroke-style checks on
+the VAIO running Manjaro Xfce/X11. The published 1.7.1 baseline is CLP v2.4.
+On Windows and Ubuntu under WSL 2, the tagged 1.7.1 Rust and Node clients
+each created a rectangle with `scene_batch` on the v2.5 host. The updated
+clients ran the same operation on the tagged v2.4 host. All four pairings on
+each platform negotiated v2.4 and closed the session normally.
+See the [contract](Main_Manual.md#66-retained-vector-paths-clp-v25) and
+[versioned fixtures](protocol/fixtures/v2.5/README.md). The notes below
+trace the original development probe and its acceptance.
+
+The probe creates an even-odd filled ring and an open cubic stroke over an
+interactive rectangle. Click the hole to target the rectangle. Click the ring to
+move it, narrow its hole, and recolor it; the same click reshapes the curve and
+widens its stroke. Click the updated blue curve to close the client. Inside the
+development host, run `cargo run --example clp_vector_probe` from the Rust SDK
+or `npm run example:vector` from the Node SDK after installing its dependencies.
+The host's `clp_vector_probe` integration test can also drive either example
+through a real CLP connection with synthetic pointer events. On Windows, both
+examples passed that test, including mesh reuse and session cleanup. The live
+Windows host also rendered the expected background, fill, and stroke colors
+at the three sampled points with the Rust probe.
+
+On 2026-12-04, both SDK probes passed on Ubuntu 24.04 under WSL 2 with Rust
+1.100.1 and Node 24.23.0. Running `cargo test --locked --test clp_vector_probe
+-- --ignored --nocapture` once per client confirmed pointer routing to the
+background, ring and open curve, mesh reuse after translation, and cleanup.
+With `CHYMERAL_FORCE_X11=1`, each client also rendered in a WSLg window.
+Window samples at (140, 140), (190, 140) and (325, 140) returned the expected
+RGB values `#202A3A`, `#26D3B0` and `#FFB141`, respectively.
+
+Existing paths now accept a `visual` patch of kind `path` in ordered
+`set_node` commands and atomic scene batches under the experimental
+`vector_path` capability. Supply `segments`, `paint`, or both. Omitted
+fields retain their current values. A supplied paint replaces the full fill
+or stroke (including the stroke width). Node handles and local origins are
+preserved. A color-only edit reuses the mesh. Geometry and width edits
+recompute intrinsic bounds and pointer contact before the update is acknowledged.
+
+The updated Rust and Node probes passed the host integration test on Windows
+and Ubuntu 24.04 / WSL 2. The Windows window and an isolated X11 display
+(Xephyr inside WSLg) showed the same five samples after the edit: the ring's
+center (165, 140) remained background, (189, 140) became coral
+(`#DF506C`), the old curve midpoint (325, 140) became background, and
+(325, 175) and (325, 187) became blue (`#55A0FF`). The tests also checked
+stable node identities, reuse of the ring mesh after recoloring, rejection
+of invalid edits, and rollback of an invalid batch.
+
+Overlap queries and transitions now use the same tessellated fill or stroke
+as rendering. Contact requires positive shared area. Holes, fully transparent
+path paint, and contact only along a point or edge produce no overlap. For an
+image using alpha contact, each qualifying source texel contributes its
+scaled area. Animated images use their current frame. The existing overlap
+rules for visibility, clipping, session ownership and opt-in targets apply.
+
+Run `cargo run --example clp_vector_probe -- --overlap` in the Rust SDK, or
+`npm run example:vector -- --overlap` in the Node SDK, inside the development
+host. On Windows and Ubuntu 24.04 / WSL 2, both SDKs passed the headless CLP
+integration test and the same checks in the full graphical host (X11 under
+WSLg on Ubuntu). The probes queried both directions for path/path, path/rect,
+path/alpha-image and rect/alpha-image pairs. They checked both sides of an
+inclusive alpha threshold (127 and 128), and verified enter followed by
+leave as the curve moved from the ring's hole onto its band and back.
+
+Stroke paint accepts an optional `style` on creation or replacement. Use
+`start_cap` and `end_cap` independently on open subpaths (`butt`, `round`,
+`square`). Use `join` at corners and at the seam of closed subpaths
+(`miter`, `round`, `bevel`). The defaults are two butt caps, a miter join and
+a `miter_limit` of 4. The limit must be finite and at least 1. It bounds the
+distance from the centerline corner to the outer tip in multiples of the full
+stroke width. Beyond that distance, a miter becomes a bevel. Changing these
+settings updates rendering, intrinsic bounds, pointer hits and overlap together.
+
+Rust exposes `PathPaint::StyledStroke` and `StrokeStyle`. Existing
+`PathPaint::Stroke` values use the defaults. Node accepts a `style` object
+with `startCap`, `endCap`, `join` and `miterLimit`. Run
+`cargo run --example clp_vector_probe -- --stroke-styles` or
+`npm run example:vector -- --stroke-styles` inside the development host.
+Both clients passed on Windows and Ubuntu 24.04 / WSL 2. The open cubic and an
+acute corner were sampled 22 times per client and platform. CLP overlap,
+pointer hits and window pixels agreed. On the 20-unit stroke, a limit of 2
+beveled the corner and 2.1 kept its tip. Linux pixel checks used Xephyr inside
+WSLg.
+
+The host and both SDKs replay the same three frozen M27 transcripts on Windows
+and Ubuntu 24.04 under WSL 2. They cover path edits and overlap, miter and
+alpha contact, atomic rollback, and capability negotiation. The host owns the
+snapshot and each SDK vendors the corpus and its SHA-256 manifest. The
+[original M27 corpus](protocol/fixtures/m27-vector-path/README.md) records
+the prototype. The [v2.5 corpus](protocol/fixtures/v2.5/README.md) includes
+the current test commands. The [native Linux desktop acceptance kit](tests/acceptance/m27-linux/README.md)
+runs both SDKs against the graphical host and records the backend, input
+sequence and operator's visual checks. On 2026-12-05, the native Manjaro Xfce
+X11 run stopped during host startup in the first Rust stage. The adapter
+reported 0 for `max_compute_workgroups_per_dimension`, while the host's
+default device request required 65535. Neither SDK completed a visual or
+automatic check on that first run.
+The revised host selects an adapter for its window and requests render-only
+limits while preserving its 2D image-size ceiling on capable adapters. On
+WSL 2 with X11 and Mesa llvmpipe, disabling the GL compute extension
+reproduced the original 65535/0 error with the old kit. In the same session
+the release kit passed visual, overlap and stroke-style checks with Rust
+and Node. Initial and updated pixel samples matched with each client. The
+same checks passed with the default Vulkan adapter under Xephyr. The report
+records the adapter, startup to first complete scene, five seconds of idle
+CPU/RSS by process and time from ring press to presentation of both updates.
+Two subsequent runs on the VAIO presented the Rust scene with the integrated
+Intel HD Graphics 3000 (Mesa 26.1.6, OpenGL 3.3, compute limit 0). Startup
+took 1501 and 1465 ms. Over five seconds, host CPU was 2.4% and 6.0% of one
+core, and mean host RSS was 173.2 and 171.8 MiB, respectively. The timestamps
+give 60.314 and 70.731 ms from the ring press to the fully updated frame.
+The first run pressed the ring before the background; the second included
+two extra background presses. The old observer rejected both before visual
+confirmation or the other stages. The observer now pairs host presses with
+SDK targets; the runner collects independent stages after a failed check.
+The native VAIO run at 19:45:22 UTC then passed all three Node stages and
+the two automatic Rust stages. Node presented the scene in 360.436 ms and
+the updated frame 64.614 ms after the ring press. Rust presented the scene
+in 1489.595 ms and its client logged background, ring update and curve.
+Four window presses and three client hits left the Rust latency unverified;
+the runner stopped that stage before operator confirmation. Rust visual was
+the only outstanding native check. The kit can run it with `./run.sh --rust-visual`
+and timestamps scene-routed presses separately from raw window input.
+Under Xephyr/WSLg with a zero-compute adapter, both the isolated Rust stage
+and the full six-stage runner passed with an extra click outside the scene.
+The VAIO run starting at 20:09:58 UTC on 2026-12-05 completed native Linux
+desktop acceptance on Manjaro Xfce/X11 with the Intel HD Graphics 3000.
+Both SDKs passed the visual, precise overlap and stroke-style checks in
+that same run (`m27-20261205T200958Z-m4nKjU`, `Resultado: NATIVA OK`).
+The host recorded 70.966 ms from ring press to updated frame for Rust and
+81.854 ms for Node. The report archive's SHA-256 is
+`a1546b3f27237bc48db5623f5e9355e18b34d3ca9b6a49469d00a82804c123fb`.
+Earlier direct Wayland runs in WSLg intermittently lost the
+compositor connection; those runs do not establish native Wayland acceptance.
 
 ### Scope
 
@@ -1975,11 +2110,11 @@ logic.
 - No automatic animation, application behavior, physics, or mandatory SDK
   dependency.
 
-### Decisions deferred to implementation
+### Protocol decision
 
-- The exact structured path vocabulary, fill rules, stroke joins/caps, and
-  tessellation limits.
-- The public capability/version increment after host and SDK evidence exists.
+CLP v2.5 formalizes move, line, cubic and close segments, an even-odd fill
+and a single fill or stroke per path. The manual specifies geometry limits
+and defaults. Clients negotiate `vector_path` independently of `scene_batch`.
 
 ### Acceptance criteria
 

@@ -26,6 +26,7 @@ unicode-width = "0.2"
 vte = "0.15"
 wgpu = "30.0"
 winit = "0.30.13"
+lyon_tessellation = "1"
 
 [dev-dependencies]
 sha2 = "0.10"

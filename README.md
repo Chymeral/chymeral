@@ -20,6 +20,12 @@ and Windows. macOS is intentionally outside the current scope.
 
 ## What it is
 
+The `current-dev` host implements CLP v2.5. Clients can negotiate
+`vector_path` for retained filled and stroked paths. Existing v2.4 clients
+keep their negotiated version and scene-batch behavior. See the
+[wire contract](Main_Manual.md#66-retained-vector-paths-clp-v25) and
+[v2.5 transcripts](protocol/fixtures/v2.5/README.md).
+
 Chymeral is one window with two complementary surfaces:
 
 - a conventional PTY-backed ANSI/VT terminal grid for shells and ordinary
@@ -41,17 +47,18 @@ not become a host-loaded plugin.
 - Not a global graphics service. Each Chymeral window owns its own local CLP
   endpoint and sessions.
 
-## Current capabilities
+## Capabilities on `current-dev`
 
 - PTY terminal with ANSI/VT rendering, configurable font and visual
   appearance, and image or animated GIF background.
 - Retained 2D scene graph with roots, children, clipping, deterministic
-  stacking, rectangles, unified RGBA8/GIF images, and intrinsic text nodes.
+  stacking, rectangles, RGBA8/GIF images, intrinsic text, and filled or
+  stroked vector paths.
 - Alpha-aware image hit testing, hover, focus, drag-and-drop, passthrough
   overlays, and opt-in scene overlap detection.
-- CLP v2.4 over Unix-domain sockets on Linux and named pipes on Windows, with
+- CLP v2.5 over Unix-domain sockets on Linux and named pipes on Windows, with
   per-window random tokens, capability negotiation, session ownership, bounded
-  image and text resource use, and reliable atomic scene batches.
+  image, text and path resource use, and reliable atomic scene batches.
 - Program delivery for events, resize, tick, frame, lifecycle, closing, and
   overload recovery notifications.
 - Separate official client libraries: the
@@ -130,8 +137,9 @@ may be relative to the configuration file.
 - [Chymeral Node SDK](https://github.com/Chymeral/chymeral-node-sdk) — the
   separate Node.js and TypeScript client, published on
   [npm](https://www.npmjs.com/package/@chymeral/node-sdk).
-- [CLP v2.4 fixture corpus](protocol/fixtures/v2.4/README.md) — versioned
-  conformance vectors for the current complete CLP contract.
+- [CLP v2.5 vector path fixtures](protocol/fixtures/v2.5/README.md) cover
+  path edits, precise contact and capability negotiation. The
+  [v2.4 fixtures](protocol/fixtures/v2.4/README.md) cover atomic scene batches.
 - [Contributing guide](CONTRIBUTING.md) — setup, checks, and protocol-change
   expectations for collaborators.
 - [Changelog](CHANGELOG.md) — released behavior and compatibility notes.

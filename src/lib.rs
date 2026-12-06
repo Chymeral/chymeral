@@ -16,4 +16,5 @@ pub mod runtime;
 pub mod scene;
 pub mod scene_text;
 pub mod transport;
+pub mod vector_path;
 pub mod window_metadata;

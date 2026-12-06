@@ -9,6 +9,9 @@ a chronological archive and do not describe the current public contract.
 
 ## [Unreleased]
 
+- Add CLP v2.5 `vector_path` for retained fills, strokes, edits, hit testing and
+  overlap. v2.4 sessions retain their existing wire contract and capabilities.
+
 ## [1.7.1] - 2026-10-26
 
 ### Added

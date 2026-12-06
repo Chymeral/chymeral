@@ -262,38 +262,24 @@ impl ImageAlphaMask {
     }
 
     fn intersects_rect(&self, bounds: Rect, area: Rect, threshold: u8) -> bool {
-        let Some(area) = bounds.intersection(area) else {
-            return false;
-        };
-        let Some((start_x, end_x, start_y, end_y)) = self.pixel_range(bounds, area) else {
-            return false;
-        };
-        for y in start_y..end_y {
-            let row = y * self.width as usize;
-            if self.alpha[row + start_x..row + end_x]
-                .iter()
-                .any(|alpha| *alpha >= threshold)
-            {
-                return true;
-            }
-        }
-        false
+        self.opaque_spans_in(bounds, area, threshold)
+            .any(|span| span.intersects(area))
     }
 
     fn pixel_range(&self, bounds: Rect, area: Rect) -> Option<(usize, usize, usize, usize)> {
         let area = bounds.intersection(area)?;
         let width = self.width as usize;
         let height = self.height as usize;
-        let start_x = ((area.x() - bounds.x()) * f64::from(self.width) / bounds.width())
+        let start_x = (((area.x() - bounds.x()) / bounds.width()) * f64::from(self.width))
             .floor()
             .clamp(0.0, self.width as f64) as usize;
-        let end_x = ((area.right() - bounds.x()) * f64::from(self.width) / bounds.width())
+        let end_x = (((area.right() - bounds.x()) / bounds.width()) * f64::from(self.width))
             .ceil()
             .clamp(0.0, self.width as f64) as usize;
-        let start_y = ((area.y() - bounds.y()) * f64::from(self.height) / bounds.height())
+        let start_y = (((area.y() - bounds.y()) / bounds.height()) * f64::from(self.height))
             .floor()
             .clamp(0.0, self.height as f64) as usize;
-        let end_y = ((area.bottom() - bounds.y()) * f64::from(self.height) / bounds.height())
+        let end_y = (((area.bottom() - bounds.y()) / bounds.height()) * f64::from(self.height))
             .ceil()
             .clamp(0.0, self.height as f64) as usize;
         (start_x < end_x && end_x <= width && start_y < end_y && end_y <= height)
@@ -308,7 +294,7 @@ impl ImageAlphaMask {
             .unwrap_or_default()
     }
 
-    fn opaque_pixels_in(
+    fn opaque_spans_in(
         &self,
         bounds: Rect,
         area: Rect,
@@ -320,17 +306,33 @@ impl ImageAlphaMask {
             .into_iter()
             .flat_map(move |(start_x, end_x, start_y, end_y)| {
                 (start_y..end_y).flat_map(move |y| {
-                    (start_x..end_x)
-                        .filter(move |x| self.alpha[y * width + *x] >= threshold)
-                        .map(move |x| {
-                            Rect::new(
-                                bounds.x() + x as f64 * bounds.width() / f64::from(self.width),
-                                bounds.y() + y as f64 * bounds.height() / f64::from(self.height),
-                                bounds.width() / f64::from(self.width),
-                                bounds.height() / f64::from(self.height),
-                            )
-                            .expect("image alpha cells retain finite non-negative geometry")
-                        })
+                    let row = &self.alpha[y * width..(y + 1) * width];
+                    let mut x = start_x;
+                    let top = bounds.y() + (y as f64 / f64::from(self.height)) * bounds.height();
+                    let bottom =
+                        bounds.y() + ((y + 1) as f64 / f64::from(self.height)) * bounds.height();
+                    // Adjacent qualifying texels form one rectangle. Querying runs
+                    // avoids a triangle-tree traversal for every opaque texel.
+                    std::iter::from_fn(move || {
+                        while x < end_x {
+                            while x < end_x && row[x] < threshold {
+                                x += 1;
+                            }
+                            let first = x;
+                            while x < end_x && row[x] >= threshold {
+                                x += 1;
+                            }
+                            if first == x {
+                                return None;
+                            }
+                            let left = bounds.x() + (first as f64 / width as f64) * bounds.width();
+                            let right = bounds.x() + (x as f64 / width as f64) * bounds.width();
+                            if right > left && bottom > top {
+                                return Rect::new(left, top, right - left, bottom - top).ok();
+                            }
+                        }
+                        None
+                    })
                 })
             })
     }
@@ -536,6 +538,7 @@ pub enum NodeContent {
     #[default]
     Empty,
     Solid(SolidNode),
+    Path(crate::vector_path::PathMesh),
     Image(ImageNode),
     AnimatedImage(AnimatedImageNode),
     Text(TextNode),
@@ -546,6 +549,13 @@ impl NodeContent {
         match self {
             Self::Image(image) => image.contains(bounds, point),
             Self::AnimatedImage(image) => image.contains(bounds, point),
+            Self::Path(path) => {
+                bounds.contains(point)
+                    && path.contains(
+                        point.x() - bounds.x() + path.bounds.x(),
+                        point.y() - bounds.y() + path.bounds.y(),
+                    )
+            }
             Self::Empty | Self::Solid(_) | Self::Text(_) => bounds.contains(point),
         }
     }
@@ -554,6 +564,7 @@ impl NodeContent {
         match self {
             Self::Image(image) => image.intersects_rect(bounds, area),
             Self::AnimatedImage(image) => image.intersects_rect(bounds, area),
+            Self::Path(path) => path.intersects_rect(bounds, area),
             Self::Empty | Self::Solid(_) | Self::Text(_) => bounds.intersects(area),
         }
     }
@@ -572,17 +583,14 @@ impl NodeContent {
             }) => Some(mask.pixel_count_in(bounds, area)),
             Self::Empty
             | Self::Solid(_)
+            | Self::Path(_)
             | Self::Image(_)
             | Self::AnimatedImage(_)
             | Self::Text(_) => None,
         }
     }
 
-    fn opaque_pixels_in(
-        &self,
-        bounds: Rect,
-        area: Rect,
-    ) -> Option<impl Iterator<Item = Rect> + '_> {
+    fn opaque_spans_in(&self, bounds: Rect, area: Rect) -> Option<impl Iterator<Item = Rect> + '_> {
         match self {
             Self::Image(ImageNode {
                 contact_shape: ImageContactShape::Alpha { threshold },
@@ -593,9 +601,10 @@ impl NodeContent {
                 contact_shape: ImageContactShape::Alpha { threshold },
                 alpha_mask: Some(mask),
                 ..
-            }) => Some(mask.opaque_pixels_in(bounds, area, *threshold)),
+            }) => Some(mask.opaque_spans_in(bounds, area, *threshold)),
             Self::Empty
             | Self::Solid(_)
+            | Self::Path(_)
             | Self::Image(_)
             | Self::AnimatedImage(_)
             | Self::Text(_) => None,
@@ -770,7 +779,11 @@ impl Scene {
     }
 
     pub fn world_bounds(&self, node: NodeId) -> Result<Rect, SceneError> {
-        let bounds = self.require_node(node)?.properties.bounds;
+        let node_ref = self.require_node(node)?;
+        let bounds = match node_ref.content() {
+            NodeContent::Path(mesh) => mesh.bounds,
+            _ => node_ref.properties.bounds,
+        };
         let mut x = bounds.x();
         let mut y = bounds.y();
         let mut current = Some(node);
@@ -857,28 +870,35 @@ impl Scene {
             .content
             .alpha_mask_pixel_count_in(second_bounds, intersection);
         let overlaps = match (first_pixel_count, second_pixel_count) {
-            (None, None) => true,
+            (None, None) => match (&first_node.content, &second_node.content) {
+                (NodeContent::Path(a), NodeContent::Path(b)) => {
+                    a.intersects_path(first_bounds, b, second_bounds)
+                }
+                (NodeContent::Path(path), _) => path.intersects_rect(first_bounds, intersection),
+                (_, NodeContent::Path(path)) => path.intersects_rect(second_bounds, intersection),
+                _ => true,
+            },
             (Some(_), None) => first_node
                 .content
-                .opaque_pixels_in(first_bounds, intersection)
+                .opaque_spans_in(first_bounds, intersection)
                 .is_some_and(|mut pixels| {
                     pixels.any(|pixel| second_node.content.intersects_rect(second_bounds, pixel))
                 }),
             (None, Some(_)) => second_node
                 .content
-                .opaque_pixels_in(second_bounds, intersection)
+                .opaque_spans_in(second_bounds, intersection)
                 .is_some_and(|mut pixels| {
                     pixels.any(|pixel| first_node.content.intersects_rect(first_bounds, pixel))
                 }),
             (Some(first_count), Some(second_count)) if first_count <= second_count => first_node
                 .content
-                .opaque_pixels_in(first_bounds, intersection)
+                .opaque_spans_in(first_bounds, intersection)
                 .is_some_and(|mut pixels| {
                     pixels.any(|pixel| second_node.content.intersects_rect(second_bounds, pixel))
                 }),
             (Some(_), Some(_)) => second_node
                 .content
-                .opaque_pixels_in(second_bounds, intersection)
+                .opaque_spans_in(second_bounds, intersection)
                 .is_some_and(|mut pixels| {
                     pixels.any(|pixel| first_node.content.intersects_rect(first_bounds, pixel))
                 }),

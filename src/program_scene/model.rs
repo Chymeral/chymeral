@@ -353,6 +353,11 @@ pub enum ContentInput {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum NodeInput {
+    Path {
+        properties: TextNodePropertiesInput,
+        segments: Vec<crate::vector_path::PathSegment>,
+        paint: crate::vector_path::PathPaint,
+    },
     Empty {
         properties: NodePropertiesInput,
     },
@@ -373,8 +378,12 @@ pub enum NodeInput {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum NodeVisualInput {
+    Path {
+        segments: Option<Vec<crate::vector_path::PathSegment>>,
+        paint: Option<crate::vector_path::PathPaint>,
+    },
     Empty,
     Rectangle {
         color: [u8; 4],
@@ -643,6 +652,54 @@ pub enum ProgramSceneError {
     DuplicatePresentationNode(NodeHandle),
     InvalidPresentationUpdate(&'static str),
     HandleExhausted,
+}
+
+impl ProgramSceneError {
+    /// CLP error code for a rejected scene command or presentation.
+    pub fn clp_code(&self) -> &'static str {
+        match self {
+            Self::SceneBatchOperation { source, .. } => source.clp_code(),
+            Self::SceneBatchEmpty
+            | Self::SceneBatchAliasInvalid(_)
+            | Self::SceneBatchAliasDuplicate(_)
+            | Self::SceneBatchAliasUnknown(_)
+            | Self::SceneBatchAliasRemoved(_) => "invalid_scene_batch",
+            Self::InvalidNodeHandle(_)
+            | Self::InvalidImageHandle(_)
+            | Self::InvalidTextureHandle(_)
+            | Self::InvalidAnimatedImageHandle(_) => "invalid_handle",
+            Self::HandleNotOwned => "not_owner",
+            Self::ImageInUse(_) | Self::TextureInUse(_) | Self::AnimatedImageInUse(_) => {
+                "image_in_use"
+            }
+            Self::WindowIconMustBeStaticRgba8(_) | Self::WindowMetadata(_) => "invalid_argument",
+            Self::TextureLimitExceeded { .. }
+            | Self::SessionTextureLimitExceeded { .. }
+            | Self::TextureDimensionLimitExceeded { .. }
+            | Self::WindowIconDimensionLimitExceeded { .. }
+            | Self::WindowIconByteLimitExceeded { .. }
+            | Self::OverlapNodeLimitExceeded { .. }
+            | Self::TextLimitExceeded { .. }
+            | Self::SessionTextLimitExceeded { .. }
+            | Self::SessionTextNodeLimitExceeded { .. }
+            | Self::PresentationUpdateLimitExceeded { .. }
+            | Self::SceneBatchOperationLimitExceeded { .. } => "resource_limit",
+            Self::Geometry(_)
+            | Self::Image(_)
+            | Self::Texture(_)
+            | Self::AnimatedImage(_)
+            | Self::Text(_) => "invalid_argument",
+            Self::TextNodeRequired(_)
+            | Self::IntrinsicTextBounds(_)
+            | Self::TextContentRequiresTextCommands(_)
+            | Self::NodeKindMismatch(_)
+            | Self::InvalidNodeChange(_)
+            | Self::DuplicatePresentationNode(_)
+            | Self::InvalidPresentationUpdate(_) => "invalid_node_change",
+            Self::Scene(_) => "invalid_node_change",
+            Self::HandleExhausted => "host_capacity",
+        }
+    }
 }
 
 impl Display for ProgramSceneError {

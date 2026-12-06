@@ -1,0 +1,1198 @@
+{
+  "format": "chymeral-clp-fixture-corpus",
+  "fixture_version": 1,
+  "protocol": {
+    "major": 2,
+    "minor": 5
+  },
+  "transport": {
+    "length_prefix": "unsigned 32-bit big-endian payload length including the one-byte discriminator",
+    "json_discriminator": "J",
+    "binary_discriminator": "B",
+    "maximum_frame_bytes": 1048576
+  },
+  "vectors": [
+    {
+      "id": "ring-and-open-curve",
+      "description": "A compound cubic ring exposes its hole. A default stroke moves onto the band, changes geometry and paint independently, and a rectangle samples the band.",
+      "frames": [
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "hello",
+            "protocol": {
+              "major": 2,
+              "minor": 5
+            },
+            "token": "fixture-token-not-a-secret",
+            "capabilities": [
+              "scene",
+              "overlap",
+              "vector_path"
+            ]
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "init",
+            "protocol": {
+              "major": 2,
+              "minor": 5
+            },
+            "session_id": "session-1",
+            "capabilities": [
+              "scene",
+              "overlap",
+              "vector_path"
+            ],
+            "context": {
+              "arguments": [],
+              "initial_commands": []
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "init_complete"
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "start",
+            "session_id": "session-1"
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "started"
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-ring",
+            "command": {
+              "op": "create_node",
+              "layer": "overlay",
+              "node": {
+                "kind": "path",
+                "properties": {
+                  "x": 0.0,
+                  "y": 0.0,
+                  "visible": true,
+                  "clip_children": false,
+                  "z_index": 0,
+                  "overlap_enabled": true,
+                  "external_drop_enabled": false,
+                  "input_passthrough": false
+                },
+                "segments": [
+                  {
+                    "op": "move",
+                    "to": [24.0, 0.0]
+                  },
+                  {
+                    "op": "cubic",
+                    "c1": [24.0, 13.0],
+                    "c2": [13.0, 24.0],
+                    "to": [0.0, 24.0]
+                  },
+                  {
+                    "op": "cubic",
+                    "c1": [-13.0, 24.0],
+                    "c2": [-24.0, 13.0],
+                    "to": [-24.0, 0.0]
+                  },
+                  {
+                    "op": "cubic",
+                    "c1": [-24.0, -13.0],
+                    "c2": [-13.0, -24.0],
+                    "to": [0.0, -24.0]
+                  },
+                  {
+                    "op": "cubic",
+                    "c1": [13.0, -24.0],
+                    "c2": [24.0, -13.0],
+                    "to": [24.0, 0.0]
+                  },
+                  {
+                    "op": "close"
+                  },
+                  {
+                    "op": "move",
+                    "to": [12.0, 0.0]
+                  },
+                  {
+                    "op": "cubic",
+                    "c1": [12.0, 7.0],
+                    "c2": [7.0, 12.0],
+                    "to": [0.0, 12.0]
+                  },
+                  {
+                    "op": "cubic",
+                    "c1": [-7.0, 12.0],
+                    "c2": [-12.0, 7.0],
+                    "to": [-12.0, 0.0]
+                  },
+                  {
+                    "op": "cubic",
+                    "c1": [-12.0, -7.0],
+                    "c2": [-7.0, -12.0],
+                    "to": [0.0, -12.0]
+                  },
+                  {
+                    "op": "cubic",
+                    "c1": [7.0, -12.0],
+                    "c2": [12.0, -7.0],
+                    "to": [12.0, 0.0]
+                  },
+                  {
+                    "op": "close"
+                  }
+                ],
+                "paint": {
+                  "kind": "fill",
+                  "color": [38, 211, 176, 255]
+                }
+              }
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-ring",
+            "result": {
+              "kind": "node",
+              "node": "node-1"
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-curve",
+            "command": {
+              "op": "create_node",
+              "layer": "overlay",
+              "node": {
+                "kind": "path",
+                "properties": {
+                  "x": 0.0,
+                  "y": 0.0,
+                  "visible": true,
+                  "clip_children": false,
+                  "z_index": 0,
+                  "overlap_enabled": true,
+                  "external_drop_enabled": false,
+                  "input_passthrough": false
+                },
+                "segments": [
+                  {
+                    "op": "move",
+                    "to": [-3.0, 0.0]
+                  },
+                  {
+                    "op": "cubic",
+                    "c1": [-1.0, -2.0],
+                    "c2": [1.0, 2.0],
+                    "to": [3.0, 0.0]
+                  }
+                ],
+                "paint": {
+                  "kind": "stroke",
+                  "color": [255, 177, 65, 255],
+                  "width": 2.0
+                }
+              }
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-curve",
+            "result": {
+              "kind": "node",
+              "node": "node-2"
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-hole",
+            "command": {
+              "op": "get_overlaps",
+              "node": "node-1"
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-hole",
+            "result": {
+              "kind": "overlaps",
+              "nodes": []
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-onto-band",
+            "command": {
+              "op": "set_node",
+              "node": "node-2",
+              "changes": {
+                "properties": {
+                  "x": 18.0
+                }
+              }
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-onto-band",
+            "result": {
+              "kind": "node_updated"
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "event",
+            "session_id": "session-1",
+            "event": {
+              "kind": "scene",
+              "event": {
+                "kind": "overlap_enter",
+                "first": "node-1",
+                "second": "node-2"
+              }
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-band",
+            "command": {
+              "op": "get_overlaps",
+              "node": "node-1"
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-band",
+            "result": {
+              "kind": "overlaps",
+              "nodes": [
+                "node-2"
+              ]
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-reshape",
+            "command": {
+              "op": "set_node",
+              "node": "node-2",
+              "changes": {
+                "visual": {
+                  "kind": "path",
+                  "segments": [
+                    {
+                      "op": "move",
+                      "to": [-21.0, 0.0]
+                    },
+                    {
+                      "op": "cubic",
+                      "c1": [-19.0, -2.0],
+                      "c2": [-17.0, 2.0],
+                      "to": [-15.0, 0.0]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-reshape",
+            "result": {
+              "kind": "node_updated"
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "event",
+            "session_id": "session-1",
+            "event": {
+              "kind": "scene",
+              "event": {
+                "kind": "overlap_leave",
+                "first": "node-1",
+                "second": "node-2"
+              }
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-restyle",
+            "command": {
+              "op": "set_node",
+              "node": "node-2",
+              "changes": {
+                "visual": {
+                  "kind": "path",
+                  "paint": {
+                    "kind": "stroke",
+                    "color": [255, 177, 65, 255],
+                    "width": 3.0,
+                    "style": {
+                      "start_cap": "round",
+                      "end_cap": "square",
+                      "join": "bevel",
+                      "miter_limit": 4.0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-restyle",
+            "result": {
+              "kind": "node_updated"
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-reshaped-hole",
+            "command": {
+              "op": "get_overlaps",
+              "node": "node-2"
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-reshaped-hole",
+            "result": {
+              "kind": "overlaps",
+              "nodes": []
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-sample-rect",
+            "command": {
+              "op": "create_node",
+              "layer": "overlay",
+              "node": {
+                "kind": "rectangle",
+                "properties": {
+                  "x": 18.0,
+                  "y": 0.0,
+                  "width": 1.0,
+                  "height": 1.0,
+                  "visible": true,
+                  "clip_children": false,
+                  "z_index": 0,
+                  "overlap_enabled": true,
+                  "external_drop_enabled": false,
+                  "input_passthrough": false
+                },
+                "color": [255, 255, 255, 255]
+              }
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-sample-rect",
+            "result": {
+              "kind": "node",
+              "node": "node-3"
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "event",
+            "session_id": "session-1",
+            "event": {
+              "kind": "scene",
+              "event": {
+                "kind": "overlap_enter",
+                "first": "node-1",
+                "second": "node-3"
+              }
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-rect-contact",
+            "command": {
+              "op": "get_overlaps",
+              "node": "node-3"
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-rect-contact",
+            "result": {
+              "kind": "overlaps",
+              "nodes": [
+                "node-1"
+              ]
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "close"
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "closed",
+            "session_id": "session-1",
+            "reason": {
+              "kind": "client_requested"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "corner-alpha-batch",
+      "description": "A batch creates a corner and changes its join through an alias. Only qualifying image texels hit its miter tip. A rejected batch preserves contact, then lowering the limit bevels the corner.",
+      "frames": [
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "hello",
+            "protocol": {
+              "major": 2,
+              "minor": 5
+            },
+            "token": "fixture-token-not-a-secret",
+            "capabilities": [
+              "scene",
+              "images",
+              "overlap",
+              "scene_batch",
+              "vector_path"
+            ]
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "init",
+            "protocol": {
+              "major": 2,
+              "minor": 5
+            },
+            "session_id": "session-1",
+            "capabilities": [
+              "scene",
+              "images",
+              "overlap",
+              "scene_batch",
+              "vector_path"
+            ],
+            "context": {
+              "arguments": [],
+              "initial_commands": []
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "init_complete"
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "start",
+            "session_id": "session-1"
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "started"
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-texels",
+            "command": {
+              "op": "upload_image",
+              "source": {
+                "kind": "rgba8",
+                "width": 2,
+                "height": 1
+              }
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "binary",
+          "bytes_hex": "ffffff7fffffff80"
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-texels",
+            "result": {
+              "kind": "image",
+              "image": "image-1"
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-corner",
+            "command": {
+              "op": "scene_batch",
+              "operations": [
+                {
+                  "op": "create_node",
+                  "alias": "corner",
+                  "layer": "overlay",
+                  "node": {
+                    "kind": "path",
+                    "properties": {
+                      "x": 100.0,
+                      "y": 100.0,
+                      "visible": true,
+                      "clip_children": false,
+                      "z_index": 0,
+                      "overlap_enabled": true,
+                      "external_drop_enabled": false,
+                      "input_passthrough": false
+                    },
+                    "segments": [
+                      {
+                        "op": "move",
+                        "to": [0.0, 80.0]
+                      },
+                      {
+                        "op": "line",
+                        "to": [20.0, 0.0]
+                      },
+                      {
+                        "op": "line",
+                        "to": [40.0, 80.0]
+                      }
+                    ],
+                    "paint": {
+                      "kind": "stroke",
+                      "color": [255, 177, 65, 255],
+                      "width": 20.0,
+                      "style": {
+                        "start_cap": "square",
+                        "end_cap": "round",
+                        "join": "round",
+                        "miter_limit": 4.0
+                      }
+                    }
+                  }
+                },
+                {
+                  "op": "set_node",
+                  "node": {
+                    "alias": "corner"
+                  },
+                  "changes": {
+                    "visual": {
+                      "kind": "path",
+                      "paint": {
+                        "kind": "stroke",
+                        "color": [255, 177, 65, 255],
+                        "width": 20.0,
+                        "style": {
+                          "start_cap": "butt",
+                          "end_cap": "butt",
+                          "join": "miter",
+                          "miter_limit": 2.25
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-corner",
+            "result": {
+              "kind": "scene_batch",
+              "nodes": {
+                "corner": {
+                  "node": "node-1"
+                }
+              },
+              "operations": [
+                {
+                  "kind": "created",
+                  "alias": "corner"
+                },
+                {
+                  "kind": "updated"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-alpha",
+            "command": {
+              "op": "create_node",
+              "layer": "overlay",
+              "node": {
+                "kind": "image",
+                "properties": {
+                  "x": 118.0,
+                  "y": 70.0,
+                  "width": 16.0,
+                  "height": 1.0,
+                  "visible": true,
+                  "clip_children": false,
+                  "z_index": 0,
+                  "overlap_enabled": true,
+                  "external_drop_enabled": false,
+                  "input_passthrough": false
+                },
+                "image": "image-1",
+                "opacity": 1.0,
+                "contact_shape": {
+                  "kind": "alpha",
+                  "threshold": 128
+                }
+              }
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-alpha",
+            "result": {
+              "kind": "node",
+              "node": "node-2"
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-below-threshold",
+            "command": {
+              "op": "get_overlaps",
+              "node": "node-2"
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-below-threshold",
+            "result": {
+              "kind": "overlaps",
+              "nodes": []
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-sample-tip",
+            "command": {
+              "op": "set_node",
+              "node": "node-2",
+              "changes": {
+                "properties": {
+                  "x": 110.0
+                }
+              }
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-sample-tip",
+            "result": {
+              "kind": "node_updated"
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "event",
+            "session_id": "session-1",
+            "event": {
+              "kind": "scene",
+              "event": {
+                "kind": "overlap_enter",
+                "first": "node-1",
+                "second": "node-2"
+              }
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-tip",
+            "command": {
+              "op": "get_overlaps",
+              "node": "node-2"
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-tip",
+            "result": {
+              "kind": "overlaps",
+              "nodes": [
+                "node-1"
+              ]
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-rollback",
+            "command": {
+              "op": "scene_batch",
+              "operations": [
+                {
+                  "op": "set_node",
+                  "node": "node-1",
+                  "changes": {
+                    "visual": {
+                      "kind": "path",
+                      "paint": {
+                        "kind": "stroke",
+                        "color": [255, 177, 65, 255],
+                        "width": 20.0,
+                        "style": {
+                          "start_cap": "butt",
+                          "end_cap": "butt",
+                          "join": "miter",
+                          "miter_limit": 2.0
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "op": "set_node",
+                  "node": "node-1",
+                  "changes": {
+                    "visual": {
+                      "kind": "path",
+                      "segments": []
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "command_error",
+            "request_id": "fixture-rollback",
+            "code": "invalid_node_change",
+            "message": "scene batch operation 1 failed: path needs 1 to 32 segments"
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-retained-tip",
+            "command": {
+              "op": "get_overlaps",
+              "node": "node-2"
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-retained-tip",
+            "result": {
+              "kind": "overlaps",
+              "nodes": [
+                "node-1"
+              ]
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-bevel",
+            "command": {
+              "op": "set_node",
+              "node": "node-1",
+              "changes": {
+                "visual": {
+                  "kind": "path",
+                  "paint": {
+                    "kind": "stroke",
+                    "color": [255, 177, 65, 255],
+                    "width": 20.0,
+                    "style": {
+                      "start_cap": "butt",
+                      "end_cap": "butt",
+                      "join": "miter",
+                      "miter_limit": 2.0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-bevel",
+            "result": {
+              "kind": "node_updated"
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "event",
+            "session_id": "session-1",
+            "event": {
+              "kind": "scene",
+              "event": {
+                "kind": "overlap_leave",
+                "first": "node-1",
+                "second": "node-2"
+              }
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-beveled-tip",
+            "command": {
+              "op": "get_overlaps",
+              "node": "node-2"
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-beveled-tip",
+            "result": {
+              "kind": "overlaps",
+              "nodes": []
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "close"
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "closed",
+            "session_id": "session-1",
+            "reason": {
+              "kind": "client_requested"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "vector-capability-unavailable",
+      "description": "The host grants scene and scene_batch. The SDK reports vector_path locally for path creation, updates and batches, and can still create a rectangle.",
+      "frames": [
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "hello",
+            "protocol": {
+              "major": 2,
+              "minor": 5
+            },
+            "token": "fixture-token-not-a-secret",
+            "capabilities": [
+              "scene",
+              "scene_batch",
+              "vector_path"
+            ]
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "init",
+            "protocol": {
+              "major": 2,
+              "minor": 5
+            },
+            "session_id": "session-1",
+            "capabilities": [
+              "scene",
+              "scene_batch"
+            ],
+            "context": {
+              "arguments": [],
+              "initial_commands": []
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "init_complete"
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "start",
+            "session_id": "session-1"
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "started"
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "command",
+            "request_id": "fixture-plain-rect",
+            "command": {
+              "op": "create_node",
+              "layer": "overlay",
+              "node": {
+                "kind": "rectangle",
+                "properties": {
+                  "x": 0.0,
+                  "y": 0.0,
+                  "width": 1.0,
+                  "height": 1.0,
+                  "visible": true,
+                  "clip_children": false,
+                  "z_index": 0,
+                  "overlap_enabled": false,
+                  "external_drop_enabled": false,
+                  "input_passthrough": false
+                },
+                "color": [255, 255, 255, 255]
+              }
+            }
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "result",
+            "request_id": "fixture-plain-rect",
+            "result": {
+              "kind": "node",
+              "node": "node-1"
+            }
+          }
+        },
+        {
+          "direction": "client_to_host",
+          "kind": "json",
+          "message": {
+            "type": "close"
+          }
+        },
+        {
+          "direction": "host_to_client",
+          "kind": "json",
+          "message": {
+            "type": "closed",
+            "session_id": "session-1",
+            "reason": {
+              "kind": "client_requested"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

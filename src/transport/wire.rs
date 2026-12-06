@@ -314,6 +314,14 @@ impl WireSceneBatchOperation {
         }
     }
 
+    fn uses_path(&self) -> bool {
+        match self {
+            Self::Create { node, .. } => matches!(node, WireNodeInput::Path { .. }),
+            Self::Set { changes, .. } => matches!(changes.visual, Some(WireNodeVisual::Path { .. })),
+            Self::Remove { .. } => false,
+        }
+    }
+
     fn uses_image(&self) -> bool {
         match self {
             Self::Create { node, .. } => node.uses_image(),
@@ -670,6 +678,11 @@ impl WireImageContactShape {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum WireNodeInput {
+    Path {
+        properties: WireTextNodeProperties,
+        segments: Vec<crate::vector_path::PathSegment>,
+        paint: crate::vector_path::PathPaint,
+    },
     Empty {
         properties: WireNodeProperties,
     },
@@ -695,6 +708,11 @@ enum WireNodeInput {
 impl WireNodeInput {
     fn into_input(self) -> Result<NodeInput> {
         match self {
+            Self::Path { properties, segments, paint } => Ok(NodeInput::Path {
+                properties: properties.into_input(),
+                segments,
+                paint,
+            }),
             Self::Empty { properties } => Ok(NodeInput::Empty {
                 properties: properties.into_input(),
             }),
@@ -738,7 +756,7 @@ impl WireNodeInput {
             Self::Empty { properties }
             | Self::Rectangle { properties, .. }
             | Self::Image { properties, .. } => properties.overlap_enabled,
-            Self::Text { properties, .. } => properties.overlap_enabled,
+            Self::Path { properties, .. } | Self::Text { properties, .. } => properties.overlap_enabled,
         }
     }
 
@@ -747,7 +765,7 @@ impl WireNodeInput {
             Self::Empty { properties }
             | Self::Rectangle { properties, .. }
             | Self::Image { properties, .. } => properties.external_drop_enabled,
-            Self::Text { properties, .. } => properties.external_drop_enabled,
+            Self::Path { properties, .. } | Self::Text { properties, .. } => properties.external_drop_enabled,
         }
     }
 }
@@ -755,6 +773,10 @@ impl WireNodeInput {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum WireNodeVisual {
+    Path {
+        segments: Option<Vec<crate::vector_path::PathSegment>>,
+        paint: Option<crate::vector_path::PathPaint>,
+    },
     Empty,
     Rectangle {
         color: [u8; 4],
@@ -770,6 +792,7 @@ enum WireNodeVisual {
 impl WireNodeVisual {
     fn into_input(self) -> Result<NodeVisualInput> {
         match self {
+            Self::Path { segments, paint } => Ok(NodeVisualInput::Path { segments, paint }),
             Self::Empty => Ok(NodeVisualInput::Empty),
             Self::Rectangle { color } => Ok(NodeVisualInput::Rectangle { color }),
             Self::Image {
@@ -907,6 +930,7 @@ enum WireCapability {
     Presentation,
     WindowMetadata,
     SceneBatch,
+    VectorPath,
 }
 
 impl WireCapability {
@@ -922,6 +946,7 @@ impl WireCapability {
             Self::Presentation => Capability::Presentation,
             Self::WindowMetadata => Capability::WindowMetadata,
             Self::SceneBatch => Capability::SceneBatch,
+            Self::VectorPath => Capability::VectorPath,
         }
     }
 }
@@ -939,6 +964,7 @@ impl From<Capability> for WireCapability {
             Capability::Presentation => Self::Presentation,
             Capability::WindowMetadata => Self::WindowMetadata,
             Capability::SceneBatch => Self::SceneBatch,
+            Capability::VectorPath => Self::VectorPath,
         }
     }
 }
@@ -1955,6 +1981,7 @@ fn capabilities_to_wire(capabilities: CapabilitySet) -> Vec<WireCapability> {
         Capability::Presentation,
         Capability::WindowMetadata,
         Capability::SceneBatch,
+        Capability::VectorPath,
     ]
     .into_iter()
     .filter(|capability| capabilities.contains(*capability))

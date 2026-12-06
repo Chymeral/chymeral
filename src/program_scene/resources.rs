@@ -285,7 +285,8 @@ impl ProgramSceneResources {
                 NodeContent::Empty
                 | NodeContent::Solid(_)
                 | NodeContent::Image(_)
-                | NodeContent::AnimatedImage(_) => None,
+                | NodeContent::AnimatedImage(_)
+                | NodeContent::Path(_) => None,
             })
             .fold(TextUsage::default(), |mut usage, text| {
                 usage.bytes += text.text().len();
@@ -520,12 +521,39 @@ impl ProgramSceneResources {
             .map_err(ProgramSceneError::Scene)
     }
 
+    pub(super) fn validate_path_capacity(
+        &self,
+        session: SessionId,
+        replaced: Option<NodeId>,
+        mesh: &crate::vector_path::PathMesh,
+        scene: &Scene,
+    ) -> Result<(), ProgramSceneError> {
+        let other_vertices: usize = self
+            .nodes
+            .values()
+            .filter(|owned| owned.session == session && Some(owned.node) != replaced)
+            .filter_map(|owned| match scene.node(owned.node)?.content() {
+                NodeContent::Path(path) => Some(path.vertices.len()),
+                _ => None,
+            })
+            .sum();
+        if other_vertices + mesh.vertices.len() > 131072 {
+            return Err(ProgramSceneError::InvalidNodeChange(
+                "session vector vertex limit exceeded",
+            ));
+        }
+        Ok(())
+    }
+
     pub(super) fn resolve_clp_visual(
         &self,
         session: SessionId,
         visual: NodeVisualInput,
     ) -> Result<ContentInput, ProgramSceneError> {
         match visual {
+            NodeVisualInput::Path { .. } => Err(ProgramSceneError::InvalidNodeChange(
+                "path update requires a path node",
+            )),
             NodeVisualInput::Empty => Ok(ContentInput::Empty),
             NodeVisualInput::Rectangle { color } => Ok(ContentInput::Solid { color }),
             NodeVisualInput::Image {

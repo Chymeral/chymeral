@@ -94,6 +94,7 @@ struct GpuAnimatedImage {
 struct Draw {
     node: NodeId,
     source: DrawSource,
+    vertex_count: u32,
     first_vertex: u32,
     scissor: ScissorRect,
 }
@@ -217,6 +218,7 @@ impl ImageRenderer {
             .filter_map(|node_id| scene.node(*node_id))
             .filter_map(|node| match node.content() {
                 NodeContent::Solid(solid) => Some(solid.color()),
+                NodeContent::Path(mesh) => Some(mesh.color()),
                 NodeContent::Empty
                 | NodeContent::Image(_)
                 | NodeContent::AnimatedImage(_)
@@ -228,6 +230,7 @@ impl ImageRenderer {
 
         let mut next_draws = Vec::new();
         let mut next_vertex_bytes = Vec::new();
+        let mut vertex_offset = 0u32;
         for node_id in paint_order {
             let Some(node) = scene.node(node_id) else {
                 continue;
@@ -248,6 +251,10 @@ impl ImageRenderer {
                     self.ensure_gpu_animated_image(device, queue, image.image(), animated_image)?;
                     (DrawSource::AnimatedImage(image.image()), image.opacity())
                 }
+                NodeContent::Path(mesh) => {
+                    self.ensure_gpu_solid(device, queue, mesh.color())?;
+                    (DrawSource::Solid(mesh.color()), 1.0)
+                }
                 NodeContent::Solid(solid) => {
                     self.ensure_gpu_solid(device, queue, solid.color())?;
                     (DrawSource::Solid(solid.color()), 1.0)
@@ -260,24 +267,45 @@ impl ImageRenderer {
             let Some(scissor) = scissor_rect(visible_bounds, viewport) else {
                 continue;
             };
-            let Some(quad) = image_vertices(
-                bounds,
-                opacity,
-                viewport.width,
-                viewport.height,
-                viewport.scale_factor,
-            ) else {
-                continue;
-            };
-            let first_vertex = u32::try_from(next_draws.len())
-                .ok()
-                .and_then(|count| count.checked_mul(VERTICES_PER_IMAGE))
-                .context("too many image nodes to render")?;
-            let mut vertices = Vec::with_capacity(usize::try_from(IMAGE_VERTEX_STRIDE * 6)?);
-            for vertex in quad {
-                append_vertex(&mut vertices, vertex);
+            let mut vertices = Vec::new();
+            if let NodeContent::Path(mesh) = node.content() {
+                for &[x, y] in mesh.vertices.iter() {
+                    let x = (bounds.x() - mesh.bounds.x() + f64::from(x)) * viewport.scale_factor;
+                    let y = (bounds.y() - mesh.bounds.y() + f64::from(y)) * viewport.scale_factor;
+                    let (Some(x), Some(y)) = (
+                        clip_coordinate(x, viewport.width, false),
+                        clip_coordinate(y, viewport.height, true),
+                    ) else {
+                        vertices.clear();
+                        break;
+                    };
+                    append_vertex(&mut vertices, [x, y, 0., 0., 1.]);
+                }
+            } else {
+                let Some(quad) = image_vertices(
+                    bounds,
+                    opacity,
+                    viewport.width,
+                    viewport.height,
+                    viewport.scale_factor,
+                ) else {
+                    continue;
+                };
+
+                for vertex in quad {
+                    append_vertex(&mut vertices, vertex);
+                }
             }
+            if vertices.is_empty() {
+                continue;
+            }
+            let first_vertex = vertex_offset;
+            let vertex_count = u32::try_from(vertices.len() / IMAGE_VERTEX_STRIDE as usize)?;
+            vertex_offset = vertex_offset
+                .checked_add(vertex_count)
+                .context("too many scene vertices")?;
             next_draws.push(Draw {
+                vertex_count,
                 node: node_id,
                 source,
                 first_vertex,
@@ -310,12 +338,7 @@ impl ImageRenderer {
                 .enumerate()
                 .filter(|(_, (previous, next))| previous != next)
             {
-                let offset = u64::try_from(index)
-                    .ok()
-                    .and_then(|index| {
-                        index.checked_mul(IMAGE_VERTEX_STRIDE * u64::from(VERTICES_PER_IMAGE))
-                    })
-                    .context("scene image vertex offset overflows")?;
+                let offset = u64::from(next_draws[index].first_vertex) * IMAGE_VERTEX_STRIDE;
                 queue.write_buffer(&self.vertex_buffer, offset, next);
             }
         }
@@ -487,7 +510,7 @@ impl ImageRenderer {
             draw.scissor.height,
         );
         pass.draw(
-            draw.first_vertex..draw.first_vertex + VERTICES_PER_IMAGE,
+            draw.first_vertex..draw.first_vertex + draw.vertex_count,
             0..1,
         );
     }
@@ -580,6 +603,7 @@ fn draw_layout_matches(previous: &[Draw], next: &[Draw]) -> bool {
         && previous.iter().zip(next).all(|(previous, next)| {
             previous.node == next.node
                 && previous.source == next.source
+                && previous.vertex_count == next.vertex_count
                 && previous.first_vertex == next.first_vertex
         })
 }
@@ -828,6 +852,7 @@ mod tests {
             node,
             source: DrawSource::Solid([37, 99, 235, 255]),
             first_vertex: 0,
+            vertex_count: 6,
             scissor: ScissorRect {
                 x: 0,
                 y: 0,

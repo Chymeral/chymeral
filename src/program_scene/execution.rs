@@ -216,6 +216,13 @@ impl ProgramSceneResources {
             let current = scene
                 .node(node)
                 .ok_or(ProgramSceneError::InvalidNodeHandle(update.node))?;
+            if matches!(current.content(), NodeContent::Path(_))
+                && (update.properties.width.is_some() || update.properties.height.is_some())
+            {
+                return Err(ProgramSceneError::InvalidPresentationUpdate(
+                    "path dimensions are intrinsic",
+                ));
+            }
             if matches!(current.content(), NodeContent::Text(_))
                 && (update.properties.width.is_some() || update.properties.height.is_some())
             {
@@ -257,6 +264,41 @@ impl ProgramSceneResources {
         }
 
         let result = match node {
+            NodeInput::Path {
+                properties,
+                segments,
+                paint,
+            } => {
+                let mesh = crate::vector_path::PathMesh::build(&segments, paint)
+                    .map_err(ProgramSceneError::InvalidNodeChange)?;
+                self.validate_path_capacity(session, None, &mesh, scene)?;
+                let props = NodePropertiesInput {
+                    x: properties.x,
+                    y: properties.y,
+                    width: mesh.bounds.width(),
+                    height: mesh.bounds.height(),
+                    visible: properties.visible,
+                    clip_children: properties.clip_children,
+                    z_index: properties.z_index,
+                    overlap_enabled: properties.overlap_enabled,
+                    external_drop_enabled: properties.external_drop_enabled,
+                    input_passthrough: properties.input_passthrough,
+                };
+                self.validate_overlap_capacity(session, false, props.overlap_enabled, scene)?;
+                let props = props.into_scene()?;
+                let node = match parent {
+                    Some(handle) => scene
+                        .create_child(self.node_for(session, handle)?, props)
+                        .map_err(ProgramSceneError::Scene)?,
+                    None => scene.create_root_in_layer(props, layer.unwrap_or_default()),
+                };
+                scene
+                    .set_content(node, NodeContent::Path(mesh))
+                    .map_err(ProgramSceneError::Scene)?;
+                let handle = self.allocate_node(session, node)?;
+                self.reconcile_overlaps(session, scene)?;
+                SceneCommandResult::Node(handle)
+            }
             NodeInput::Empty { properties } => self.create_clp_visual_node(
                 session,
                 parent,
@@ -382,16 +424,27 @@ impl ProgramSceneResources {
         textures: &TextureStore,
     ) -> Result<ClpSceneCommandResult, ProgramSceneError> {
         let node = self.node_for(session, handle)?;
-        let (is_text, current_properties, current_parent) = {
-            let current = scene
-                .node(node)
-                .ok_or(ProgramSceneError::InvalidNodeHandle(handle))?;
-            (
-                matches!(current.content(), NodeContent::Text(_)),
-                current.properties(),
-                current.parent(),
-            )
+        let current = scene
+            .node(node)
+            .ok_or(ProgramSceneError::InvalidNodeHandle(handle))?;
+        let current_properties = current.properties();
+        let current_parent = current.parent();
+        let is_text = matches!(current.content(), NodeContent::Text(_));
+        let path = match current.content() {
+            NodeContent::Path(path) => Some(path),
+            _ => None,
         };
+        let edits_path = matches!(changes.visual, Some(NodeVisualInput::Path { .. }));
+        if path.is_some()
+            && ((changes.visual.is_some() && !edits_path)
+                || changes
+                    .properties
+                    .is_some_and(|p| p.width.is_some() || p.height.is_some()))
+        {
+            return Err(ProgramSceneError::InvalidNodeChange(
+                "path geometry is intrinsic",
+            ));
+        }
         if is_text && changes.visual.is_some() {
             return Err(ProgramSceneError::NodeKindMismatch(handle));
         }
@@ -435,13 +488,25 @@ impl ProgramSceneResources {
             .validate_reparent(node, parent)
             .map_err(ProgramSceneError::Scene)?;
 
-        let visual = changes
-            .visual
-            .map(|visual| {
-                self.resolve_clp_visual(session, visual)
-                    .and_then(|visual| self.resolve_content(session, visual, textures))
-            })
-            .transpose()?;
+        let previous_path = path.filter(|_| edits_path).cloned();
+        let visual = match changes.visual {
+            Some(NodeVisualInput::Path { segments, paint }) => {
+                let existing = path.ok_or(ProgramSceneError::NodeKindMismatch(handle))?;
+                let mesh = existing
+                    .updated(segments.as_deref(), paint)
+                    .map_err(ProgramSceneError::InvalidNodeChange)?;
+                self.validate_path_capacity(session, Some(node), &mesh, scene)?;
+                properties.bounds = Rect::new(0., 0., mesh.bounds.width(), mesh.bounds.height())
+                    .map_err(ProgramSceneError::Geometry)?;
+                Some(NodeContent::Path(mesh))
+            }
+            Some(visual) => Some(self.resolve_content(
+                session,
+                self.resolve_clp_visual(session, visual)?,
+                textures,
+            )?),
+            None => None,
+        };
         let text = if is_text && (changes.text.is_some() || changes.text_style.is_some()) {
             let existing = self.text_node_for(handle, node, scene)?;
             let (text, metrics) = self.create_text_node(
@@ -460,6 +525,9 @@ impl ProgramSceneResources {
             None
         };
 
+        // Restoring sibling order after a structural edit requires the original hierarchy.
+        let original_tree = (edits_path && (current_parent != parent || changes.layer.is_some()))
+            .then(|| scene.clone());
         scene
             .set_properties(node, properties)
             .expect("a validated scene node remains valid");
@@ -483,7 +551,19 @@ impl ProgramSceneResources {
                 .set_root_layer(node, layer)
                 .expect("a validated root node remains valid");
         }
-        self.reconcile_overlaps(session, scene)?;
+        if let Err(error) = self.reconcile_overlaps(session, scene) {
+            if let Some(original) = original_tree {
+                *scene = original;
+            } else if let Some(old) = previous_path {
+                scene
+                    .set_content(node, NodeContent::Path(old))
+                    .expect("validated node");
+                scene
+                    .set_properties(node, current_properties)
+                    .expect("validated node");
+            }
+            return Err(error);
+        }
         Ok(ClpSceneCommandResult::NodeUpdated {
             text_metrics: text.map(|(_, metrics)| metrics),
         })

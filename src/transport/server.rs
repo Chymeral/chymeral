@@ -1544,6 +1544,7 @@ pub(super) fn wire_command_is_granted(
                 && capabilities.contains(Capability::SceneBatch)
                 && operations.iter().all(|operation| {
                     (!operation.uses_image() || capabilities.contains(Capability::Images))
+                        && (!operation.uses_path() || capabilities.contains(Capability::VectorPath))
                         && (!operation.uses_text() || capabilities.contains(Capability::Text))
                         && (!operation.uses_overlap() || capabilities.contains(Capability::Overlap))
                         && (!operation.uses_external_drop()
@@ -1563,6 +1564,8 @@ pub(super) fn wire_command_is_granted(
         WireSceneCommand::CreateNode { node, .. } => {
             capabilities.contains(Capability::Scene)
                 && (!node.uses_image() || capabilities.contains(Capability::Images))
+                && (!matches!(node, WireNodeInput::Path { .. })
+                    || capabilities.contains(Capability::VectorPath))
                 && (!node.uses_text() || capabilities.contains(Capability::Text))
                 && (!node.uses_overlap() || capabilities.contains(Capability::Overlap))
                 && (!node.uses_external_drop() || capabilities.contains(Capability::ExternalDrop))
@@ -1570,6 +1573,8 @@ pub(super) fn wire_command_is_granted(
         WireSceneCommand::SetNode { changes, .. } => {
             capabilities.contains(Capability::Scene)
                 && (!changes.uses_image() || capabilities.contains(Capability::Images))
+                && (!matches!(changes.visual, Some(WireNodeVisual::Path { .. }))
+                    || capabilities.contains(Capability::VectorPath))
                 && (!changes.uses_text() || capabilities.contains(Capability::Text))
                 && (!changes.uses_overlap() || capabilities.contains(Capability::Overlap))
                 && (!changes.uses_external_drop()

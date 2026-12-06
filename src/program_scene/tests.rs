@@ -632,6 +632,26 @@
 
     #[test]
     fn animated_alpha_contact_reconciles_when_the_current_gif_frame_changes() {
+        check_animated_alpha_transition(NodeContent::Empty);
+    }
+
+    #[test]
+    fn path_overlap_tracks_the_current_gif_frame() {
+        use crate::vector_path::{PathMesh, PathPaint, PathSegment};
+        let mesh = PathMesh::build(
+            &[
+                PathSegment::Move { to: [0., 0.] },
+                PathSegment::Line { to: [1., 0.] },
+                PathSegment::Line { to: [0., 1.] },
+                PathSegment::Close,
+            ],
+            PathPaint::Fill { color: [255; 4] },
+        )
+        .unwrap();
+        check_animated_alpha_transition(NodeContent::Path(mesh));
+    }
+
+    fn check_animated_alpha_transition(content: NodeContent) {
         let session = session();
         let mut resources = ProgramSceneResources::new(64);
         let mut scene = Scene::new();
@@ -673,6 +693,8 @@
             SceneCommandResult::Node(handle) => handle,
             _ => unreachable!(),
         };
+        let collider_id = resources.node_for(session, collider).unwrap();
+        scene.set_content(collider_id, content).unwrap();
         let animated = match resources
             .execute(
                 session,
@@ -1861,6 +1883,100 @@
                 .unwrap(),
             ClpSceneCommandResult::Overlaps(vec![second])
         );
+    }
+
+    #[test]
+    fn rejected_path_updates_preserve_geometry_style_and_position() {
+        use crate::vector_path::{PathPaint, PathSegment};
+        let owner = session();
+        let mut resources = ProgramSceneResources::new(4096);
+        let mut scene = Scene::new();
+        let mut textures = TextureStore::new();
+        let path = NodeInput::Path {
+            properties: text_properties(10., 20.),
+            segments: vec![
+                PathSegment::Move { to: [0., 0.] },
+                PathSegment::Line { to: [10., 0.] },
+            ],
+            paint: PathPaint::Stroke {
+                color: [255; 4],
+                width: 4.,
+                style: Default::default(),
+            },
+        };
+        let ClpSceneCommandResult::Node { node: handle, .. } = resources
+            .create_clp_node(owner, None, None, path, &mut scene, &mut textures)
+            .unwrap()
+        else {
+            panic!("expected path handle");
+        };
+        let node = resources.node_for(owner, handle).unwrap();
+        let old = scene.node(node).unwrap().content().clone();
+        let props = scene.node(node).unwrap().properties();
+        let invalid = NodeVisualInput::Path {
+            segments: Some(vec![]),
+            paint: None,
+        };
+        let changes = NodeChanges {
+            properties: Some(NodePropertiesPatch {
+                x: Some(99.),
+                ..Default::default()
+            }),
+            visual: Some(invalid.clone()),
+            ..Default::default()
+        };
+        assert!(
+            resources
+                .set_clp_node(owner, handle, changes, &mut scene, &textures)
+                .is_err()
+        );
+        assert_eq!(scene.node(node).unwrap().properties(), props);
+        assert_eq!(scene.node(node).unwrap().content(), &old);
+
+        let update = |visual| SceneBatchOperation::SetNode {
+            node: SceneBatchNodeRef::Handle(handle),
+            changes: SceneBatchNodeChanges {
+                visual: Some(visual),
+                ..Default::default()
+            },
+        };
+        let recolor = NodeVisualInput::Path {
+            segments: None,
+            paint: Some(PathPaint::Stroke {
+                color: [1, 2, 3, 255],
+                width: 9.,
+                style: Default::default(),
+            }),
+        };
+        resources
+            .execute_scene_batch(owner, vec![update(recolor)], &mut scene, &mut textures)
+            .unwrap();
+        let updated = scene.node(node).unwrap();
+        let NodeContent::Path(path) = updated.content() else {
+            panic!("expected retained path");
+        };
+        assert_eq!(path.color(), [1, 2, 3, 255]);
+        assert_eq!(path.bounds.height(), 9.);
+        let old = updated.content().clone();
+        let props = updated.properties();
+        let batch = vec![
+            update(NodeVisualInput::Path {
+                segments: None,
+                paint: Some(PathPaint::Stroke {
+                    color: [255; 4],
+                    width: 4.,
+                style: Default::default(),
+                }),
+            }),
+            update(invalid),
+        ];
+        assert!(
+            resources
+                .execute_scene_batch(owner, batch, &mut scene, &mut textures)
+                .is_err()
+        );
+        assert_eq!(scene.node(node).unwrap().properties(), props);
+        assert_eq!(scene.node(node).unwrap().content(), &old);
     }
 
     #[test]

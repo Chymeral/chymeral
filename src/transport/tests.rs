@@ -91,20 +91,19 @@
             env!("CARGO_MANIFEST_DIR"),
             "/protocol/fixtures/v2.0/SHA256SUMS"
         ))
-            .split_whitespace()
-            .next()
-            .expect("fixture SHA256SUMS must contain a checksum");
+        .split_whitespace()
+        .next()
+        .expect("fixture SHA256SUMS must contain a checksum");
         assert_eq!(
             format!("{:x}", Sha256::digest(fixture_bytes)),
             expected_hash
         );
 
-        let corpus: FixtureCorpus =
-            serde_json::from_str(include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/protocol/fixtures/v2.0/fixtures.json"
-            )))
-                .expect("the canonical CLP fixture corpus must be valid JSON");
+        let corpus: FixtureCorpus = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/protocol/fixtures/v2.0/fixtures.json"
+        )))
+        .expect("the canonical CLP fixture corpus must be valid JSON");
 
         assert_eq!(corpus.format, "chymeral-clp-fixture-corpus");
         assert_eq!(corpus.fixture_version, 1);
@@ -257,20 +256,19 @@
             env!("CARGO_MANIFEST_DIR"),
             "/protocol/fixtures/v2.1/SHA256SUMS"
         ))
-            .split_whitespace()
-            .next()
-            .expect("fixture SHA256SUMS must contain a checksum");
+        .split_whitespace()
+        .next()
+        .expect("fixture SHA256SUMS must contain a checksum");
         assert_eq!(
             format!("{:x}", Sha256::digest(fixture_bytes)),
             expected_hash
         );
 
-        let corpus: FixtureCorpus =
-            serde_json::from_str(include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/protocol/fixtures/v2.1/fixtures.json"
-            )))
-                .expect("the CLP v2.1 fixture corpus must be valid JSON");
+        let corpus: FixtureCorpus = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/protocol/fixtures/v2.1/fixtures.json"
+        )))
+        .expect("the CLP v2.1 fixture corpus must be valid JSON");
         assert_eq!(corpus.format, "chymeral-clp-fixture-corpus");
         assert_eq!(corpus.fixture_version, 1);
         assert_eq!((corpus.protocol.major, corpus.protocol.minor), (2, 1));
@@ -373,20 +371,19 @@
             env!("CARGO_MANIFEST_DIR"),
             "/protocol/fixtures/v2.4/SHA256SUMS"
         ))
-            .split_whitespace()
-            .next()
-            .expect("fixture SHA256SUMS must contain a checksum");
+        .split_whitespace()
+        .next()
+        .expect("fixture SHA256SUMS must contain a checksum");
         assert_eq!(
             format!("{:x}", Sha256::digest(fixture_bytes)),
             expected_hash
         );
 
-        let corpus: FixtureCorpus =
-            serde_json::from_str(include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/protocol/fixtures/v2.4/fixtures.json"
-            )))
-                .expect("the CLP v2.4 fixture corpus must be valid JSON");
+        let corpus: FixtureCorpus = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/protocol/fixtures/v2.4/fixtures.json"
+        )))
+        .expect("the CLP v2.4 fixture corpus must be valid JSON");
         assert_eq!(corpus.format, "chymeral-clp-fixture-corpus");
         assert_eq!(corpus.fixture_version, 1);
         assert_eq!((corpus.protocol.major, corpus.protocol.minor), (2, 4));
@@ -452,10 +449,7 @@
                         if message_type == "result" {
                             assert_eq!(message["result"]["kind"], "scene_batch");
                             assert!(message["result"]["nodes"].get("temporary").is_none());
-                            assert_eq!(
-                                message["result"]["operations"].as_array().unwrap().len(),
-                                5
-                            );
+                            assert_eq!(message["result"]["operations"].as_array().unwrap().len(), 5);
                         }
                     }
                     (FixtureDirection::ClientToHost, FixtureFrameKind::Binary)
@@ -492,6 +486,141 @@
                 .map(str::to_owned)
                 .collect()
         );
+    }
+
+    #[test]
+    fn replays_the_frozen_v2_5_vector_path_corpus() {
+        const BYTES: &[u8] = include_bytes!("../../protocol/fixtures/v2.5/fixtures.json");
+        const MANIFEST: &str = include_str!("../../protocol/fixtures/v2.5/SHA256SUMS");
+        assert_eq!(
+            format!("{:x}  fixtures.json\n", Sha256::digest(BYTES)),
+            MANIFEST
+        );
+        let corpus: FixtureCorpus = serde_json::from_slice(BYTES).unwrap();
+        assert_eq!(
+            (corpus.format.as_str(), corpus.fixture_version),
+            ("chymeral-clp-fixture-corpus", 1)
+        );
+        assert_eq!((corpus.protocol.major, corpus.protocol.minor), (2, 5));
+        assert_eq!(corpus.transport.maximum_frame_bytes, MAX_FRAME_BYTES);
+        assert_eq!(
+            corpus
+                .vectors
+                .iter()
+                .map(|v| v.id.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "ring-and-open-curve",
+                "corner-alpha-batch",
+                "vector-capability-unavailable"
+            ]
+        );
+        for vector in corpus.vectors {
+            replay_scene_session(vector, ProgramInitContext::default());
+        }
+    }
+
+    #[test]
+    fn v2_4_client_replays_its_frozen_batch_against_the_current_host() {
+        let corpus: FixtureCorpus =
+            serde_json::from_str(include_str!("../../protocol/fixtures/v2.4/fixtures.json")).unwrap();
+        for vector in corpus.vectors {
+            replay_scene_session(
+                vector,
+                ProgramInitContext::new(["--fixture-scene-batch".to_owned()], []),
+            );
+        }
+    }
+
+    fn replay_scene_session(vector: FixtureVector, context: ProgramInitContext) {
+        use crate::{program_scene::ProgramSceneResources, resources::TextureStore, scene::Scene};
+        let available = if vector.id == "vector-capability-unavailable" {
+            CapabilitySet::ALL.without(Capability::VectorPath)
+        } else {
+            CapabilitySet::ALL
+        };
+        let server = ClpServer::start_with_context_and_wake(available, context, || {}).unwrap();
+        let mut client = connect(&server);
+        client.set_nonblocking(true).unwrap();
+        let mut writer = RunningFrameWriter::default();
+        let mut reader = FrameReader::default();
+        let mut resources = ProgramSceneResources::new(4096);
+        let mut scene = Scene::new();
+        let mut textures = TextureStore::new();
+
+        for (index, frame) in vector.frames.into_iter().enumerate() {
+            if matches!(frame.kind, FixtureFrameKind::Binary) {
+                assert!(matches!(frame.direction, FixtureDirection::ClientToHost));
+                write_binary_frame(&mut client, &fixture_hex_bytes(&frame.bytes_hex.unwrap())).unwrap();
+                continue;
+            }
+            let mut message = frame.message.unwrap();
+            match frame.direction {
+                FixtureDirection::ClientToHost => {
+                    if message["type"] == "hello" {
+                        assert_eq!(message["token"], "fixture-token-not-a-secret");
+                        message["token"] = json!(server.environment().authentication_token());
+                    }
+                    writer.queue(&message).unwrap();
+                    let deadline = Instant::now() + Duration::from_secs(5);
+                    while !writer.is_empty() {
+                        writer.flush(&mut client).unwrap();
+                        if !writer.is_empty() {
+                            assert!(
+                                Instant::now() < deadline,
+                                "{} frame {index}: write timed out",
+                                vector.id
+                            );
+                            thread::sleep(Duration::from_millis(1));
+                        }
+                    }
+                    if message["type"] == "started" {
+                        server.activate_session(wait_for_session_started(&server), 800, 600, 1.);
+                    }
+                }
+                FixtureDirection::HostToClient => {
+                    if matches!(message["type"].as_str(), Some("result" | "command_error")) {
+                        let (id, request_id, command, sender) =
+                            wait_for_host_command(&server).into_parts();
+                        assert_eq!(message["request_id"], request_id);
+                        let response =
+                            match resources.execute_clp(id, command, &mut scene, &mut textures) {
+                                Ok(result) => HostCommandResponse::Success(result),
+                                Err(error) => HostCommandResponse::Error {
+                                    code: error.clp_code(),
+                                    message: error.to_string(),
+                                },
+                            };
+                        sender.send(response).unwrap();
+                    }
+                    let deadline = Instant::now() + Duration::from_secs(5);
+                    let FrameRead::Message(mut actual) = reader
+                        .read_next::<Value>(&mut client, Some(deadline), None)
+                        .unwrap_or_else(|e| panic!("{} frame {index}: {e}", vector.id))
+                    else {
+                        panic!("{} frame {index}: host disconnected", vector.id);
+                    };
+                    // The v2.4 transcript gives the ideal width of five 9.6px cells.
+                    // The renderer stores the cell width as f32 before multiplying.
+                    if vector.id == "atomic-scene-batch" && message["type"] == "result" {
+                        let width = "/result/nodes/label/text_metrics/width";
+                        let expected = message.pointer(width).unwrap();
+                        let measured = actual.pointer_mut(width).unwrap();
+                        assert!(
+                            (measured.as_f64().unwrap() - expected.as_f64().unwrap()).abs() < 0.00001
+                        );
+                        *measured = expected.clone();
+                    }
+                    assert_eq!(actual, message, "{} frame {index}", vector.id);
+                    for event in resources.drain_overlap_events() {
+                        server.broadcast_scene_event(&event, |s, n| {
+                            resources.node_handle_for_session(s, n)
+                        });
+                    }
+                }
+            }
+        }
+        wait_for_session_count(&server, 0);
     }
 
     fn fixture_message_type(message: &Value) -> &str {
@@ -1542,8 +1671,7 @@
                 position: Vec2 { x: 12.0, y: 24.0 },
             },
             |candidate_session, candidate_node| {
-                (candidate_session == owner && candidate_node == target)
-                    .then_some(NodeHandle::new(41))
+                (candidate_session == owner && candidate_node == target).then_some(NodeHandle::new(41))
             },
         );
 
@@ -1558,8 +1686,7 @@
 
     #[test]
     fn withholds_external_drop_when_the_host_backend_cannot_deliver_it() {
-        let server =
-            ClpServer::start(CapabilitySet::ALL.without(Capability::ExternalDrop)).unwrap();
+        let server = ClpServer::start(CapabilitySet::ALL.without(Capability::ExternalDrop)).unwrap();
         let mut client = connect(&server);
         send_client(&mut client, hello(&server, vec!["scene", "external_drop"]));
         let init = receive_host(&mut client);
@@ -1638,12 +1765,11 @@
     fn serializes_terminal_and_custom_engine_events() {
         let terminal =
             WireEvent::from_engine_event(&EngineEvent::Terminal(TerminalEvent::Exited)).unwrap();
-        let custom =
-            WireEvent::from_engine_event(&EngineEvent::Custom(crate::runtime::CustomEvent {
-                name: "refresh".to_owned(),
-                payload: vec![1, 2, 3],
-            }))
-            .unwrap();
+        let custom = WireEvent::from_engine_event(&EngineEvent::Custom(crate::runtime::CustomEvent {
+            name: "refresh".to_owned(),
+            payload: vec![1, 2, 3],
+        }))
+        .unwrap();
 
         assert_eq!(
             serde_json::to_value(terminal).unwrap(),
@@ -2665,6 +2791,22 @@
     }
 
     #[test]
+    fn vector_updates_require_the_capability_in_and_out_of_batches() {
+        let update =
+            serde_json::json!({"visual":{"kind":"path","paint":{"kind":"fill","color":[1,2,3,255]}}});
+        let set = serde_json::json!({"op":"set_node","node":"node-1","changes": update});
+        let batch = serde_json::json!({"op":"scene_batch","operations":[set.clone()]});
+        for message in [set, batch] {
+            let command: WireSceneCommand = serde_json::from_value(message).unwrap();
+            assert!(!wire_command_is_granted(
+                &command,
+                CapabilitySet::ALL.without(Capability::VectorPath)
+            ));
+            assert!(wire_command_is_granted(&command, CapabilitySet::ALL));
+        }
+    }
+
+    #[test]
     fn requires_the_text_capability_and_related_opt_ins_for_text_nodes() {
         let text = WireSceneCommand::CreateNode {
             parent: None,
@@ -2684,8 +2826,7 @@
                 style: WireTextStyle::default(),
             },
         };
-        let scene_and_text =
-            CapabilitySet::from_capabilities(&[Capability::Scene, Capability::Text]);
+        let scene_and_text = CapabilitySet::from_capabilities(&[Capability::Scene, Capability::Text]);
         assert!(!wire_command_is_granted(&text, scene_and_text));
         let all = CapabilitySet::from_capabilities(&[
             Capability::Scene,
