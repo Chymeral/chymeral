@@ -33,6 +33,62 @@ El host y la sonda Rust se compilan en modo optimizado (`release`). Con cada SDK
 
 Cada ejecución aporta una observación por SDK. Para comparar versiones, conserva el mismo equipo, sesión gráfica, alimentación y kit de prueba, cambia solo la versión que quieres evaluar y repite varias pasadas. Guarda todos los informes antes de salir de la sesión Live.
 
+## Comparar el clic secuencial con `scene_batch` en X11
+
+En Manjaro Xfce, abre la carpeta del USB en una terminal y ejecuta
+`bash probar-vaio.sh`. El lanzador verifica el archivo, extrae el kit en
+un directorio temporal local y copia el informe comprimido a `resultados/`
+en el USB. Requiere Python 3 y las bibliotecas del escritorio X11. Incluye
+Node, los dos clientes, el host, xdotool y libxdo. En modo automático
+deja libres el ratón y el teclado. Para una prueba manual corta, ejecuta
+`bash probar-vaio.sh --manual --pairs 2`.
+
+Por defecto se ejecutan 20 pares por SDK (80 ventanas). Cada ventana crea
+la misma escena y recibe los clics en el hueco, la banda y la curva final.
+El orden de los SDK y de las dos variantes alterna entre pares. La variante
+original envía cuatro órdenes confirmadas. Con `--scene-batch`, el mismo clic
+envía un lote con dos cambios, uno por trazado. El reloj monotónico del host
+mide desde la entrada de la pulsación hasta el retorno de `present` de la
+escena completa. El intervalo excluye el arranque y el barrido del monitor.
+
+El archivo `comparacion.json` recoge todas las observaciones, el primer cambio,
+el número de presentaciones observadas al actualizar, la mediana y el p95
+por SDK y variante (rango más próximo superior para p95). Conserva los logs
+del host y cliente con el JSON. En la carpeta extraída también se puede ejecutar
+`python3 compare.py`. Para Windows pasa `--host`, `--rust`, `--node` y
+`--js` con las rutas del host, del ejemplo Rust en release, del runtime Node
+y del ejemplo Node empaquetado como ESM. Para crear el kit autónomo del VAIO en Ubuntu, añade `--bundle-xdotool` al comando de compilación. Esta opción busca `xdotool`,
+`libxdo.so.3` y el aviso de licencia del paquete de Ubuntu.
+
+### Resultados de latencia
+
+El 6 de diciembre de 2026 se completaron 20 pares por SDK y entorno, con 240
+pasadas en total. En cada par se midió el mismo gesto con cuatro órdenes
+`set_node` confirmadas y con un `scene_batch` de dos operaciones. Los tiempos
+van desde la pulsación en la banda hasta el retorno de `present` con el
+anillo y la curva en su estado final. La reducción se calcula sobre las
+medianas sin redondear. Con 20 observaciones, el p95 es el 19.º valor en
+orden ascendente.
+
+| Entorno y adaptador | SDK | Mediana secuencial (ms) | Mediana en lote (ms) | Reducción | p95 secuencial (ms) | p95 en lote (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| VAIO · Manjaro Xfce/X11 · Intel HD 3000, OpenGL | Rust | 76,4 | 29,7 | 61,1 % | 83,5 | 33,3 |
+| VAIO · Manjaro Xfce/X11 · Intel HD 3000, OpenGL | Node | 72,9 | 29,5 | 59,5 % | 82,4 | 33,2 |
+| Windows 11 · Radeon RX 6600, Vulkan | Rust | 57,2 | 28,7 | 49,8 % | 62,0 | 31,5 |
+| Windows 11 · Radeon RX 6600, Vulkan | Node | 65,8 | 29,7 | 54,8 % | 73,3 | 41,5 |
+| Ubuntu 24.04 en WSL 2 · X11/Xephyr · llvmpipe, Vulkan | Rust | 60,8 | 27,9 | 54,1 % | 63,4 | 33,0 |
+| Ubuntu 24.04 en WSL 2 · X11/Xephyr · llvmpipe, Vulkan | Node | 58,0 | 26,4 | 54,5 % | 61,8 | 31,8 |
+
+El lote terminó antes en los 120 pares. En el VAIO, el primer cambio de la
+variante secuencial llegó en unos 28 ms de mediana con ambos SDK. La escena
+completa requirió cuatro presentaciones en las 40 pasadas secuenciales. En
+las 40 pasadas con lote, el primer fotograma actualizado ya contenía ambos
+trazados en su estado final. La comparación de rendimiento corresponde a
+cada entorno por separado. WSL utilizó renderizado por software.
+
+Los informes originales se identifican como `m27-latencia-_2jzcthv` (VAIO),
+`m27-latencia-g9afu5hs` (Windows) y `m27-latencia-vzhqw8v3` (WSL).
+
 ## Regenerar el kit
 
 En Linux, sitúa los tres repositorios como directorios hermanos con las fuentes M27 de `current-dev`, incluidas las modificaciones locales. Instala las dependencias bloqueadas de Node con `npm ci` en `chymeral-node-sdk` si es necesario. Desde el host, con Rust, Node 22 o posterior, Python 3, Git y GNU binutils disponibles:
@@ -42,3 +98,7 @@ python3 tests/acceptance/m27-linux/build-kit.py target/m27-acceptance
 ```
 
 El generador usa la arquitectura del sistema de compilación. Si el runtime de Node procede de una instalación de sistema, pasa `--node-license RUTA` con el archivo de licencia de esa distribución de Node. El archivo `BUILD.txt` del kit identifica las fuentes compiladas y la versión mínima de glibc de los ejecutables.
+
+Para preparar el USB de la comparación, compila con `--bundle-xdotool` y copia
+`m27-linux-x86_64.tar.gz`, su `.sha256` y el lanzador
+`tests/acceptance/m27-linux/probar-vaio.sh` a la misma carpeta del pendrive.

@@ -34,6 +34,12 @@ fn sdk_vector_probe() -> Result<(), Box<dyn Error>> {
 
 #[test]
 #[ignore = "requires a built SDK vector example"]
+fn sdk_vector_batch() -> Result<(), Box<dyn Error>> {
+    run_probe(Some("--scene-batch"))
+}
+
+#[test]
+#[ignore = "requires a built SDK vector example"]
 fn sdk_vector_overlap() -> Result<(), Box<dyn Error>> {
     run_probe(Some("--overlap"))
 }
@@ -45,6 +51,8 @@ fn sdk_stroke_styles() -> Result<(), Box<dyn Error>> {
 }
 
 fn run_probe(mode: Option<&str>) -> Result<(), Box<dyn Error>> {
+    let batched = mode == Some("--scene-batch");
+    let final_command = if batched { 4 } else { 7 };
     let server = ClpServer::start(CapabilitySet::ALL)?;
     let mut args: Vec<String> =
         serde_json::from_str(&env::var("M27_PROBE_ARGS").unwrap_or_else(|_| "[]".into()))?;
@@ -81,6 +89,11 @@ fn run_probe(mode: Option<&str>) -> Result<(), Box<dyn Error>> {
                     ) {
                         overlap_queries += 1;
                     }
+                    if batched && commands == 3 {
+                        assert!(
+                            matches!(&command, ClpSceneCommand::SceneBatch { operations } if operations.len() == 2)
+                        );
+                    }
                     let result = resources.execute_clp(id, command, &mut scene, &mut textures)?;
                     if mode == Some("--stroke-styles")
                         && let ClpSceneCommandResult::Overlaps(hits) = &result
@@ -111,7 +124,7 @@ fn run_probe(mode: Option<&str>) -> Result<(), Box<dyn Error>> {
                         });
                     }
                     commands += 1;
-                    if mode.is_some() || commands < 3 {
+                    if (mode.is_some() && !batched) || commands < 3 {
                         continue;
                     }
                     let nodes = scene.paint_order();
@@ -132,7 +145,7 @@ fn run_probe(mode: Option<&str>) -> Result<(), Box<dyn Error>> {
                             // The hole exposes the backdrop; a point on the outer band selects the ring.
                             vec![(140., 140., nodes[0]), (190., 140., nodes[1])]
                         }
-                        4 => {
+                        4 if !batched => {
                             assert!(Arc::ptr_eq(ring_mesh.as_ref().unwrap(), &ring.vertices));
                             assert_eq!(
                                 scene.node(nodes[1]).unwrap().properties().transform.x(),
@@ -155,7 +168,14 @@ fn run_probe(mode: Option<&str>) -> Result<(), Box<dyn Error>> {
                             assert_eq!(ring.color(), [223, 80, 108, 255]);
                             Vec::new()
                         }
-                        7 => {
+                        n if n == final_command => {
+                            assert_eq!(
+                                scene.node(nodes[1]).unwrap().properties().transform.x(),
+                                165.
+                            );
+                            assert_eq!(ring.color(), [223, 80, 108, 255]);
+                            assert_eq!(scene.hit_test(Point::new(189., 140.)?)?, Some(nodes[1]));
+                            assert_eq!(scene.hit_test(Point::new(165., 140.)?)?, Some(nodes[0]));
                             let NodeContent::Path(curve) = scene.node(nodes[2]).unwrap().content()
                             else {
                                 panic!("missing curve")
@@ -213,7 +233,7 @@ fn run_probe(mode: Option<&str>) -> Result<(), Box<dyn Error>> {
             "client did not exercise overlap queries"
         );
     } else {
-        assert_eq!(commands, 7);
+        assert_eq!(commands, final_command);
     }
     Ok(())
 }

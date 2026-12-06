@@ -1970,6 +1970,14 @@ See the [contract](Main_Manual.md#66-retained-vector-paths-clp-v25) and
 [versioned fixtures](protocol/fixtures/v2.5/README.md). The notes below
 trace the original development probe and its acceptance.
 
+The ring and curve also ran as a single `scene_batch` containing one update
+per path. Both SDKs reached the final scene in one presentation in every
+batched trial. Relative to four acknowledged updates, median click-to-present
+latency fell by 61.1% (Rust) and 59.5% (Node) on the VAIO, 49.8% and 54.8%
+on Windows, and 54.1% and 54.5% on WSL 2/X11. The
+[acceptance report](tests/acceptance/m27-linux/README.md#resultados-de-latencia)
+records the medians, p95 values and adapters for all six comparisons.
+
 The probe creates an even-odd filled ring and an open cubic stroke over an
 interactive rectangle. Click the hole to target the rectangle. Click the ring to
 move it, narrow its hole, and recolor it; the same click reshapes the curve and
